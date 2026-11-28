@@ -1248,13 +1248,13 @@ fun NaviampMiniNowPlaying(
                         )
                     }
                 }
-                MiniPlayerIconButton(
+                if (playing?.canFavorite == true && !playing.isLive) MiniPlayerIconButton(
                     colors = colors,
-                    enabled = playing?.canFavorite == true && !playing.isLive,
-                    icon = if (playing?.favoriteActive == true) NaviampTransportIcons.HeartFilled else NaviampTransportIcons.Heart,
-                    contentDescription = stringResource(if (playing?.favoriteActive == true) Res.string.playlist_item_unfavorite else Res.string.tv_favorite),
+                    enabled = true,
+                    icon = if (playing.favoriteActive) NaviampTransportIcons.HeartFilled else NaviampTransportIcons.Heart,
+                    contentDescription = stringResource(if (playing.favoriteActive) Res.string.playlist_item_unfavorite else Res.string.tv_favorite),
                     onClick = { actions.currentTrack(NowPlayingCurrentTrackAction.ToggleFavorite) },
-                    selected = playing?.favoriteActive == true,
+                    selected = playing.favoriteActive,
                     size = 48.dp,
                 )
                 if (!compact) MiniPlayerIconButton(

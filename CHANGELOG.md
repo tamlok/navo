@@ -4,6 +4,10 @@ Release changes are grouped into user-facing Features, Bug Fixes, and deployment
 
 ## Unreleased
 
+### Bug fixes
+
+- Hide the mini-player heart button when favorites are unavailable, including Internet Radio and empty playback.
+
 ## v1.1.1
 
 Navo 1.1.1 simplifies connecting your devices and improves offline startup and background reconnection.

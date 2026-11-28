@@ -115,7 +115,7 @@ class NaviampMiniPlayerUiTest {
             onNodeWithText("Choose something to play").assertIsDisplayed()
             onNodeWithTag("mini-player-identity").assert(hasClickAction().not())
                 .performTouchInput { click() }
-            onNodeWithContentDescription("Favorite").assertIsDisplayed().assertIsNotEnabled()
+            onNodeWithContentDescription("Favorite").assertDoesNotExist()
             onNodeWithContentDescription("Previous").assertIsNotEnabled()
             onNodeWithContentDescription("Play").assertIsNotEnabled()
             onNodeWithContentDescription("Next").assertIsNotEnabled()
@@ -184,17 +184,26 @@ class NaviampMiniPlayerUiTest {
                 }), rememberNaviampPlayerBackground(InterfaceSettings(), null, NaviampColors.Dark))
         } }
         for (viewport in listOf(320, 480)) {
-            runOnIdle { width.value = viewport.dp }
+            runOnIdle {
+                width.value = viewport.dp
+                state.value = NowPlayingUi(id = "track", title = "Song", subtitle = "Artist",
+                    stateLabel = "Paused", isPaused = true, canFavorite = true)
+            }
             onNodeWithContentDescription("Favorite").assertIsEnabled().assertIsNotSelected().performClick()
             onNodeWithContentDescription("Unfavorite").assertIsEnabled().assertIsSelected().performClick()
             onNodeWithContentDescription("Favorite").assertIsNotSelected()
+            for (favoriteActive in listOf(false, true)) {
+                val track = requireNotNull(state.value).copy(favoriteActive = favoriteActive)
+                for (unavailable in listOf(track.copy(canFavorite = false), track.copy(isLive = true), null)) {
+                    runOnIdle { state.value = unavailable }
+                    onNodeWithContentDescription("Favorite").assertDoesNotExist()
+                    onNodeWithContentDescription("Unfavorite").assertDoesNotExist()
+                    runOnIdle { state.value = track }
+                    onNodeWithContentDescription(if (favoriteActive) "Unfavorite" else "Favorite")
+                        .assertIsDisplayed().assertIsEnabled()
+                }
+            }
         }
-        runOnIdle { state.value = state.value?.copy(canFavorite = false) }
-        onNodeWithContentDescription("Favorite").assertIsNotEnabled().performTouchInput { click() }
-        runOnIdle { state.value = state.value?.copy(canFavorite = true, isLive = true) }
-        onNodeWithContentDescription("Favorite").assertIsNotEnabled().performTouchInput { click() }
-        runOnIdle { state.value = null }
-        onNodeWithContentDescription("Favorite").assertIsNotEnabled().performTouchInput { click() }
         runOnIdle { assertEquals(List(4) { NowPlayingCurrentTrackAction.ToggleFavorite }, requests) }
     }
 
@@ -206,7 +215,7 @@ class NaviampMiniPlayerUiTest {
                 NaviampFontSizeScope(InterfaceFontSize.Large, includeStandardScale = true) {
                     Box(Modifier.width(320.dp)) {
                         NaviampMiniNowPlaying(NowPlayingUi(id = "track", title = "A long current track title",
-                            subtitle = "Artist", stateLabel = "Paused", isPaused = true, hasNext = true),
+                            subtitle = "Artist", stateLabel = "Paused", isPaused = true, hasNext = true, canFavorite = true),
                             NaviampColors.Dark, {}, actions(),
                             rememberNaviampPlayerBackground(InterfaceSettings(), null, NaviampColors.Dark))
                     }
@@ -239,7 +248,7 @@ class NaviampMiniPlayerUiTest {
         onNodeWithText("Live station", useUnmergedTree = true).assertIsDisplayed()
         onNodeWithTag("mini-player-identity").assertHasClickAction()
         onNodeWithContentDescription("Previous").assertDoesNotExist()
-        onNodeWithContentDescription("Favorite").assertIsNotEnabled()
+        onNodeWithContentDescription("Favorite").assertDoesNotExist()
         onNodeWithContentDescription("Pause").assertIsEnabled()
         onNodeWithContentDescription("Next").assertDoesNotExist()
         onNodeWithContentDescription("Queue").assertIsEnabled()
@@ -440,7 +449,7 @@ class NaviampMiniPlayerUiTest {
             CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
                 Box(Modifier.width(width.value)) {
                     NaviampMiniNowPlaying(NowPlayingUi(id = "song", title = "A long song title", subtitle = "Artist",
-                        stateLabel = "Paused", positionSeconds = 61.0, durationSeconds = 338.0), NaviampColors.Dark, {}, actions(),
+                        stateLabel = "Paused", positionSeconds = 61.0, durationSeconds = 338.0, canFavorite = true), NaviampColors.Dark, {}, actions(),
                         rememberNaviampPlayerBackground(InterfaceSettings(), null, NaviampColors.Dark))
                 }
             }
