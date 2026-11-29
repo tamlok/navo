@@ -1,11 +1,14 @@
 package app.naviamp.android
 
+import android.content.Intent
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.os.Handler
 import android.os.Looper
 import android.support.v4.media.session.MediaSessionCompat
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import app.naviamp.presentation.NaviampExternalMediaItem
 import app.naviamp.presentation.NaviampExternalPlaybackSnapshot
@@ -21,6 +24,20 @@ import kotlin.test.assertTrue
 
 /** Reads the framework metadata callbacks used by AAOS system media and instrument-cluster hosts. */
 class AndroidExternalPlaybackPublicationInstrumentedTest {
+    @Test
+    fun standardMusicAppIntentOpensThePlayer() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val intent = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_APP_MUSIC)
+            .setPackage(context.packageName)
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+            assertEquals(Lifecycle.State.RESUMED, scenario.state)
+            scenario.onActivity { activity ->
+                assertEquals(MainActivity::class.java, activity.javaClass)
+            }
+        }
+    }
+
     @Test
     fun frameworkControllerReceivesCanonicalMetadataAndLocalArtworkUris() = withSession { session, controller ->
         val current = NaviampExternalMediaItem(

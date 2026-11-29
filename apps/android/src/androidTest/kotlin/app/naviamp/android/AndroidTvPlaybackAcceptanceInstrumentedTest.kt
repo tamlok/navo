@@ -1,9 +1,15 @@
 package app.naviamp.android
 
+import android.app.PendingIntent
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.lifecycle.Lifecycle
+import androidx.media.session.MediaButtonReceiver
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import app.naviamp.presentation.*
@@ -16,6 +22,61 @@ import kotlin.test.*
 
 /** Real AudioManager/BASS/MediaSession checks; only an empty disposable TV fixture installation. */
 class AndroidTvPlaybackAcceptanceInstrumentedTest {
+    @Test fun mediaButtonsControlTheSameTrackInTheBackground() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("tvLocalFixture") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val manager = context.getSystemService(AudioManager::class.java)
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            runBlocking {
+                val core = prepareTvFixturePlayback()
+                val bridge = core.externalPlaybackBridge()
+                val mediaId = assertNotNull(bridge.snapshot().current).mediaId
+                suspend fun toggle(expected: NaviampExternalPlaybackState, send: (KeyEvent) -> Unit) {
+                    val downTime = SystemClock.uptimeMillis()
+                    for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+                        send(KeyEvent(downTime, SystemClock.uptimeMillis(), action, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 0))
+                    }
+                    waitFor("media button state $expected") { bridge.snapshot().state == expected }
+                    assertEquals(mediaId, bridge.snapshot().current?.mediaId, "Media key must not select another song")
+                }
+                try {
+                    activity.moveToState(Lifecycle.State.CREATED)
+                    for (expected in listOf(NaviampExternalPlaybackState.Paused, NaviampExternalPlaybackState.Playing)) {
+                        toggle(expected, manager::dispatchMediaKeyEvent)
+                    }
+                    record("global background media keys paused/resumed the same track")
+
+                    for (expected in listOf(NaviampExternalPlaybackState.Paused, NaviampExternalPlaybackState.Playing)) {
+                        toggle(expected) { event ->
+                            val pending = PendingIntent.getBroadcast(
+                                context,
+                                event.action,
+                                Intent(context, MediaButtonReceiver::class.java)
+                                    .setAction(Intent.ACTION_MEDIA_BUTTON)
+                                    .putExtra(Intent.EXTRA_KEY_EVENT, event),
+                                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                            )
+                            try { pending.send() } finally { pending.cancel() }
+                        }
+                    }
+                    record("registered receiver paused/resumed the same track")
+
+                    for (expected in listOf(NaviampExternalPlaybackState.Paused, NaviampExternalPlaybackState.Playing)) {
+                        toggle(expected) { event ->
+                            // The playback service is already running in the foreground.
+                            context.startService(Intent(context, AndroidNaviampPlaybackService::class.java)
+                                .setAction(Intent.ACTION_MEDIA_BUTTON)
+                                .putExtra(Intent.EXTRA_KEY_EVENT, event))
+                        }
+                    }
+                    record("service media-button intents paused/resumed the same track")
+                } finally {
+                    withContext(Dispatchers.Main) { bridge.stop() }
+                }
+            }
+        }
+    }
+
     @Test fun drainedTransportRetryPreservesPosition() = scenario { core ->
         val before = core.playbackProgress.value.positionSeconds ?: error("No native progress")
         try {

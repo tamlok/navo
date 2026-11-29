@@ -50,6 +50,24 @@ common code; `AndroidExternalPlaybackPublicationInstrumentedTest` exercises meta
 and delivery through real framework controller callbacks without an account or network. A phone
 or tablet emulator can run the latter, but cannot verify a vehicle's AAOS cluster display.
 
+## Standalone car-pad music controls
+
+Navo advertises Android's `APP_MUSIC` category so standard music-app selectors can open it.
+Hardware media keys use the existing active media session and shared Core playback commands.
+The manifest-registered `MediaButtonReceiver` forwards explicitly delivered media-button events
+through the existing media-browser service; service-delivered `ACTION_MEDIA_BUTTON` intents also
+dispatch through the same session callbacks. The receiver does not require a separate service
+`MEDIA_BUTTON` filter or a new foreground-service startup path.
+
+These declarations do not select Navo as the default player or override a head unit's app allowlist.
+If steering-wheel controls still launch the built-in player, check the head unit's default music
+app and steering-wheel app settings. Manufacturer-specific routing requires testing on that device;
+standard Android intent/session coverage is not physical vehicle acceptance or a guarantee of
+playback resumption after the app has been stopped.
+
+`AndroidExternalPlaybackPublicationInstrumentedTest` covers launching via `APP_MUSIC`;
+the opt-in `AndroidTvPlaybackAcceptanceInstrumentedTest` covers background media-button delivery.
+
 ## Build and distribute
 
 Run `./gradlew :apps:android:stageReleaseArtifacts` to produce the installable formats and their

@@ -16,6 +16,7 @@ import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import androidx.media.MediaBrowserServiceCompat
 import androidx.media.MediaSessionManager
+import androidx.media.session.MediaButtonReceiver
 import androidx.media.utils.MediaConstants
 import app.naviamp.presentation.NaviampCoreExternalPlaybackBridge
 import app.naviamp.presentation.NaviampExternalMediaItem
@@ -83,6 +84,7 @@ class AndroidNaviampPlaybackService : MediaBrowserServiceCompat() {
             presentation.startRequested(snapshot)
         }
         attachBridge()
+        MediaButtonReceiver.handleIntent(session, intent)
         when (intent?.action) {
             ActionPlayPause -> bridge?.playPause()
             ActionPrevious -> bridge?.previous()
