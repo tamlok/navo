@@ -12,7 +12,10 @@ import app.naviamp.app.JvmNaviampConnectIdentityVerifier
 import app.naviamp.app.JvmNaviampConnectTcpTransportFactory
 import app.naviamp.app.NaviampConnectTrustRepository
 import app.naviamp.domain.app.NaviampDefaultAndroidDeviceName
+import app.naviamp.domain.cache.AudioStorageKind
+import app.naviamp.domain.cache.withAudioStorageLocations
 import app.naviamp.domain.home.HomeDate
+import app.naviamp.domain.playback.PlaybackLocalAudio
 import app.naviamp.domain.playback.PlaybackEngine
 import app.naviamp.domain.waveform.AudioWaveformAnalyzer
 import app.naviamp.presentation.NaviampCoreEnvironment
@@ -35,6 +38,7 @@ import app.naviamp.presentation.withStorageBackedSettings
 import app.naviamp.ui.NaviampStorageLocationUi
 import app.naviamp.ui.resetAndroidPlatformCoverArtByteLoader
 import app.naviamp.ui.setAndroidPlatformCoverArtByteLoader
+import app.naviamp.storage.StorageRecordedPlaybackAudioAssets
 import java.io.File
 import java.time.Instant
 import java.time.LocalDateTime
@@ -78,9 +82,12 @@ class AndroidNaviampCoreCatalog private constructor(
             val settingsValues = AndroidCoreSettingsValueStore(appContext)
             val settingsCatalog = naviampCoreSettingsValueCatalog(settingsValues)
             var cacheSettings = settingsCatalog.storedSettings.loadCache()
-            val storage = AndroidStorageDependencies(appContext)
-            cacheSettings.customDownloadDirectory?.let(::File)?.let(storage::updateDownloadDirectory)
-            cacheSettings.customAudioCacheDirectory?.let(::File)?.let(storage::updateAudioCacheDirectory)
+            val storage = AndroidStorageDependencies(
+                appContext,
+                initialDownloadDirectory = cacheSettings.customDownloadDirectory,
+                initialAudioCacheDirectory = cacheSettings.customAudioCacheDirectory,
+            )
+            cacheSettings = cacheSettings.withAudioStorageLocations(storage.audioLocations)
             storage.updateAudioCacheLimit(cacheSettings.maxAudioCacheBytes)
             val sessions = androidCoreProviderSessionPort(
                 storage = storage,
@@ -107,16 +114,15 @@ class AndroidNaviampCoreCatalog private constructor(
                 isMobileData = isMobileData,
                 networkMetering = networkMetering,
                 activeSourceId = sessions::currentSourceId,
-                audioAssets = AndroidPlaybackAudioAssets(storage, storage),
+                audioAssets = StorageRecordedPlaybackAudioAssets(storage, storage, ::androidAudioFileUri),
                 cacheAudio = { sourceId, provider, track, quality ->
-                    storage.cacheAudioTrack(sourceId, provider, track, quality)
-                        .filePath
-                        .let(::File)
-                        .toPlaybackLocalAudio()
+                    storage.cacheAudioTrack(sourceId, provider, track, quality).let { stored ->
+                        PlaybackLocalAudio(stored.filePath, androidAudioFileUri(stored.filePath), stored.sizeBytes, stored.streamQuality)
+                    }
                 },
                 waveformRepository = storage,
                 waveformAnalyzer = waveformAnalyzer,
-                audioTagReader = AndroidAudioTagReader(),
+                audioTagReader = AndroidAudioTagReader(appContext.contentResolver),
                 lyricsRepository = storage,
                 lyricsOffsetRepository = storage,
                 sidecarStatusRepository = storage,
@@ -147,7 +153,8 @@ class AndroidNaviampCoreCatalog private constructor(
                         qualityLabel = stored.qualityKey,
                     )
                 },
-                isStoredDownloadAvailable = { stored -> File(stored.filePath).isFile },
+                isStoredDownloadAvailable = { stored -> storage.audioLocations.exists(stored.filePath) },
+                pruneMissingDownloads = storage::pruneMissingDownloadedAudio,
                 storageStats = {
                     storage.stats().let { stats ->
                         NaviampCoreDownloadStorageSnapshot(
@@ -166,19 +173,12 @@ class AndroidNaviampCoreCatalog private constructor(
                 downloads = downloads,
                 playbackEngine = playbackEngine,
                 settingsSyncPort = syncPort,
+                audioStorageLocations = storage.audioLocations,
                 certificateFiles = AndroidCoreCertificateFilePort(appContext, documentPicker),
                 settings = settingsCatalog.storedSettings.withStorageBackedSettings(
                     radioDjPresetRepository = storage,
                     onCacheSettingsSaved = { effective ->
                         cacheSettings = effective
-                        storage.updateDownloadDirectory(
-                            effective.customDownloadDirectory?.let(::File)
-                                ?: downloadLocations.first().directory,
-                        )
-                        storage.updateAudioCacheDirectory(
-                            effective.customAudioCacheDirectory?.let(::File)
-                                ?: audioCacheLocations.first().directory,
-                        )
                     },
                 ),
                 repositories = NaviampCoreStoredRepositories(
@@ -203,8 +203,8 @@ class AndroidNaviampCoreCatalog private constructor(
                 settingsSyncDeviceId = AndroidSettingsSyncDeviceId,
                 downloadLocations = downloadLocations.map(AndroidStorageLocation::toCoreUi),
                 audioCacheLocations = audioCacheLocations.map(AndroidStorageLocation::toCoreUi),
-                selectedDownloadLocationId = downloadLocations.idFor(storage.downloadDirectory),
-                selectedAudioCacheLocationId = audioCacheLocations.idFor(storage.audioCacheDirectory),
+                selectedDownloadLocationId = downloadLocations.idFor(storage.audioLocations.currentDirectory(AudioStorageKind.Downloads)),
+                selectedAudioCacheLocationId = audioCacheLocations.idFor(storage.audioLocations.currentDirectory(AudioStorageKind.Cache)),
                 sourceId = sessions::currentSourceId,
                 clockEpochMillis = clock::nowEpochMillis,
                 favoritedAtIso8601 = { Instant.now().toString() },
@@ -282,8 +282,9 @@ private fun AndroidStorageLocation.toCoreUi() = NaviampStorageLocationUi(
     path = directory.absolutePath,
 )
 
-private fun List<AndroidStorageLocation>.idFor(directory: File): String? {
-    val target = directory.canonicalFile
+private fun List<AndroidStorageLocation>.idFor(directory: String): String? {
+    if (directory.startsWith("content:") || isAndroidAudioDocumentLocator(directory)) return null
+    val target = File(directory).canonicalFile
     return firstOrNull { location -> location.directory.canonicalFile == target }?.id
 }
 

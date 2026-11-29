@@ -324,6 +324,10 @@ fun NaviampSharedSettingsContent(
     selectedAudioCacheLocationId: String? = null,
     onDownloadLocationChanged: (NaviampStorageLocationUi) -> Unit,
     onAudioCacheLocationChanged: (NaviampStorageLocationUi) -> Unit,
+    onChooseDownloadFolder: (() -> Unit)? = null,
+    onChooseAudioCacheFolder: (() -> Unit)? = null,
+    storageLocationBusy: Boolean = false,
+    storageLocationStatus: NaviampStorageLocationStatus? = null,
     connect: NaviampConnectSettingsUi = NaviampConnectSettingsUi(),
     connectActions: NaviampConnectSettingsActions? = null,
     saveWithoutReconnect: Boolean = false,
@@ -479,6 +483,9 @@ fun NaviampSharedSettingsContent(
                     locations = downloadLocations,
                     selectedLocationId = selectedDownloadLocationId,
                     onLocationChanged = onDownloadLocationChanged,
+                    onChooseFolder = onChooseDownloadFolder,
+                    locationBusy = storageLocationBusy,
+                    locationStatus = storageLocationStatus,
                 )
                 NaviampSettingsCategory.AudioCache -> NaviampAudioCacheSettingsSection(
                     colors = colors,
@@ -488,6 +495,9 @@ fun NaviampSharedSettingsContent(
                     locations = audioCacheLocations,
                     selectedLocationId = selectedAudioCacheLocationId,
                     onLocationChanged = onAudioCacheLocationChanged,
+                    onChooseFolder = onChooseAudioCacheFolder,
+                    locationBusy = storageLocationBusy,
+                    locationStatus = storageLocationStatus,
                 )
                 NaviampSettingsCategory.Devices -> NaviampConnectSettingsSection(
                     colors = colors,
@@ -3263,6 +3273,9 @@ fun NaviampDownloadsSettingsSection(
     locations: List<NaviampStorageLocationUi> = emptyList(),
     selectedLocationId: String? = null,
     onLocationChanged: (NaviampStorageLocationUi) -> Unit,
+    onChooseFolder: (() -> Unit)? = null,
+    locationBusy: Boolean = false,
+    locationStatus: NaviampStorageLocationStatus? = null,
 ) {
     val normalized = cacheSettings.normalized()
     var selectedPage by rememberSaveable { mutableStateOf<DownloadsSettingsPage?>(null) }
@@ -3305,11 +3318,10 @@ fun NaviampDownloadsSettingsSection(
                     onCacheSettingsChanged(normalized.copy(maxDownloadBytes = bytes).normalized())
                 }
             }
-            DownloadsSettingsPage.Location -> locations.forEach { location ->
-                SelectableSettingsRow(colors = colors, title = location.displayLabel(), subtitle = location.path, selected = location.id == selectedLocationId) {
-                    onLocationChanged(location)
-                }
-            }
+            DownloadsSettingsPage.Location -> AudioStorageLocationOptions(
+                colors, locations, selectedLocationId, onLocationChanged, onChooseFolder,
+                locationBusy, locationStatus, downloads = true,
+            )
         }
         pendingDownloadQualitySettings?.let { pendingSettings ->
             DownloadQualityChangeDialog(
@@ -3388,6 +3400,52 @@ fun NaviampDownloadsSettingsSection(
     }
 }
 
+suspend fun naviampStorageFolderPickerTitle(kind: app.naviamp.domain.cache.AudioStorageKind): String =
+    org.jetbrains.compose.resources.getString(
+        if (kind == app.naviamp.domain.cache.AudioStorageKind.Downloads) Res.string.settings_download_location else Res.string.settings_cache_location,
+    )
+
+@Composable
+private fun AudioStorageLocationOptions(
+    colors: NaviampColors,
+    locations: List<NaviampStorageLocationUi>,
+    selectedLocationId: String?,
+    onLocationChanged: (NaviampStorageLocationUi) -> Unit,
+    onChooseFolder: (() -> Unit)?,
+    busy: Boolean,
+    status: NaviampStorageLocationStatus?,
+    downloads: Boolean,
+) {
+    if (onChooseFolder != null) {
+        Text(
+            stringResource(if (downloads) Res.string.settings_storage_move_downloads else Res.string.settings_storage_discard_cache),
+            color = colors.secondaryText, fontSize = SettingsDetailRowSubtitleSize,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsRowHorizontalPadding),
+        )
+    }
+    locations.forEach { location ->
+        SelectableSettingsRow(
+            colors = colors, title = location.displayLabel(), subtitle = location.path,
+            selected = location.id == selectedLocationId, enabled = !busy,
+        ) { onLocationChanged(location) }
+    }
+    onChooseFolder?.let { choose ->
+        PrimaryButton(stringResource(Res.string.settings_storage_choose_folder), colors, enabled = !busy, onClick = choose)
+    }
+    val message = if (busy) Res.string.settings_storage_changing else when (status) {
+        NaviampStorageLocationStatus.Changed -> Res.string.settings_storage_changed
+        NaviampStorageLocationStatus.CleanupPending -> Res.string.settings_storage_cleanup_pending
+        NaviampStorageLocationStatus.Failed -> Res.string.settings_storage_change_failed
+        null -> null
+    }
+    message?.let {
+        Text(
+            stringResource(it), color = colors.secondaryText, fontSize = SettingsDetailRowSubtitleSize,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = SettingsRowHorizontalPadding),
+        )
+    }
+}
+
 private enum class DownloadsSettingsPage(
     val title: String,
     val subtitle: String,
@@ -3425,6 +3483,9 @@ fun NaviampAudioCacheSettingsSection(
     locations: List<NaviampStorageLocationUi> = emptyList(),
     selectedLocationId: String? = null,
     onLocationChanged: (NaviampStorageLocationUi) -> Unit,
+    onChooseFolder: (() -> Unit)? = null,
+    locationBusy: Boolean = false,
+    locationStatus: NaviampStorageLocationStatus? = null,
 ) {
     val normalized = cacheSettings.normalized()
     var selectedPage by rememberSaveable { mutableStateOf<AudioCacheSettingsPage?>(null) }
@@ -3462,11 +3523,10 @@ fun NaviampAudioCacheSettingsSection(
                     onCacheSettingsChanged(normalized.copy(maxAudioCacheBytes = bytes).normalized())
                 }
             }
-            AudioCacheSettingsPage.Location -> locations.forEach { location ->
-                SelectableSettingsRow(colors = colors, title = location.displayLabel(), subtitle = location.path, selected = location.id == selectedLocationId) {
-                    onLocationChanged(location)
-                }
-            }
+            AudioCacheSettingsPage.Location -> AudioStorageLocationOptions(
+                colors, locations, selectedLocationId, onLocationChanged, onChooseFolder,
+                locationBusy, locationStatus, downloads = false,
+            )
         }
         return
     }

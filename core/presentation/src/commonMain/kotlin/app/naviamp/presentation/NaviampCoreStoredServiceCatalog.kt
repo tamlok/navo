@@ -1,6 +1,9 @@
 package app.naviamp.presentation
 
 import app.naviamp.app.NaviampSettingsSyncController
+import app.naviamp.domain.cache.AudioStorageKind
+import app.naviamp.domain.cache.AudioStorageLocations
+import app.naviamp.domain.cache.withAudioStorageLocations
 import app.naviamp.domain.cache.CacheMaintenanceRepository
 import app.naviamp.domain.cache.KeepDownloadedRepository
 import app.naviamp.domain.cache.LocalLibraryIndexRepository
@@ -113,10 +116,18 @@ fun naviampCoreStoredServiceCatalog(
     certificateFiles: NaviampCoreCertificateFilePort? = null,
     settingsPersistenceTransaction: (() -> Unit) -> Unit = { it() },
     persistImportedPlayback: ((PlaybackSettings) -> Unit)? = null,
+    audioStorageLocations: AudioStorageLocations? = null,
 ): NaviampCoreStoredServiceCatalog {
+    val storedSettings = settings
+    val settings = if (audioStorageLocations == null) storedSettings else storedSettings.copy(
+        loadCache = { storedSettings.loadCache().withAudioStorageLocations(audioStorageLocations) },
+        saveCache = { storedSettings.saveCache(it.withAudioStorageLocations(audioStorageLocations)) },
+    )
     val initialInterfaceSettings = settings.loadInterface()
     val initialPlaybackSettings = settings.loadPlayback()
-    val initialCacheSettings = settings.loadCache()
+    val initialCacheSettings = settings.loadCache().let { cache -> audioStorageLocations?.let(cache::withAudioStorageLocations) ?: cache }
+    val effectiveDownloadLocations = audioStorageLocations?.let { downloadLocations.withCurrentAudioDirectory(it.currentDirectory(AudioStorageKind.Downloads)) } ?: downloadLocations
+    val effectiveCacheLocations = audioStorageLocations?.let { audioCacheLocations.withCurrentAudioDirectory(it.currentDirectory(AudioStorageKind.Cache)) } ?: audioCacheLocations
     val internetRadioRecents = naviampCoreInternetRadioRecentsPort(
         load = settings.loadRecentInternetRadioStations,
         persist = settings.saveRecentInternetRadioStations,
@@ -223,7 +234,7 @@ fun naviampCoreStoredServiceCatalog(
         settings = defaults.settings.copy(
             interfaceSettings = NaviampCoreInterfaceSettingsStore(settings.saveInterface),
             cacheSettings = NaviampCoreCacheSettingsPort { requested ->
-                requested.normalized().also { effective ->
+                (audioStorageLocations?.let(requested::withAudioStorageLocations) ?: requested).normalized().also { effective ->
                     settings.saveCache(effective)
                     repositories.updateAudioCacheLimit(effective.maxAudioCacheBytes)
                 }
@@ -234,6 +245,7 @@ fun naviampCoreStoredServiceCatalog(
                 sourceId = sourceId,
             ),
             sync = sync,
+            audioStorageLocations = audioStorageLocations,
         ),
         downloads = downloads,
         playlists = defaults.playlists.copy(
@@ -264,10 +276,11 @@ fun naviampCoreStoredServiceCatalog(
                         stats = repositories.maintenance.stats(),
                         capabilities = shellCapabilities,
                     ).copy(
-                        downloadLocations = downloadLocations,
-                        audioCacheLocations = audioCacheLocations,
-                        selectedDownloadLocationId = selectedDownloadLocationId,
-                        selectedAudioCacheLocationId = selectedAudioCacheLocationId,
+                        downloadLocations = effectiveDownloadLocations,
+                        audioCacheLocations = effectiveCacheLocations,
+                        selectedDownloadLocationId = audioStorageLocations?.let { effectiveDownloadLocations.first { choice -> choice.path == it.currentDirectory(AudioStorageKind.Downloads) }.id } ?: selectedDownloadLocationId,
+                        selectedAudioCacheLocationId = audioStorageLocations?.let { effectiveCacheLocations.first { choice -> choice.path == it.currentDirectory(AudioStorageKind.Cache) }.id } ?: selectedAudioCacheLocationId,
+                        storageLocationSelectionAvailable = audioStorageLocations != null && settingsSyncPort.available,
                     ),
                     shellChrome = initial.product.shell.shellChrome.copy(
                         selectedVisualizer = naviampVisualizerFromName(

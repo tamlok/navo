@@ -7,6 +7,10 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsNotEnabled
+import app.naviamp.ui.NaviampStorageLocationUi
+import app.naviamp.ui.NaviampStorageLocationStatus
 import app.naviamp.domain.cache.StorageCacheStats
 import app.naviamp.ui.NaviampAudioCacheSettingsSection
 import app.naviamp.ui.NaviampColors
@@ -20,6 +24,29 @@ import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class NaviampCoreSettingsStoragePresentationTest {
+    @Test
+    fun folderControlsDisableDuringRelocationAndDisplayItsOutcome() = runComposeUiTest {
+        val busy = mutableStateOf(false)
+        val status = mutableStateOf<NaviampStorageLocationStatus?>(null)
+        var choices = 0
+        setContent {
+            NaviampAudioCacheSettingsSection(
+                colors = NaviampColors(), cacheSettings = app.naviamp.domain.settings.CacheSettings(),
+                diagnostics = app.naviamp.ui.NaviampDiagnosticsUi(), onCacheSettingsChanged = {},
+                locations = listOf(NaviampStorageLocationUi("default", "Default", "/cache")), selectedLocationId = "default",
+                onLocationChanged = {}, onChooseFolder = { choices++; busy.value = true },
+                locationBusy = busy.value, locationStatus = status.value,
+            )
+        }
+        onNodeWithText("Cache Location").performClick()
+        onNodeWithText("Choose folder…").performClick()
+        assertEquals(1, choices)
+        onNodeWithText("Choose folder…").assertIsNotEnabled()
+        onNodeWithText("Changing storage folder…").assertIsDisplayed()
+        runOnIdle { busy.value = false; status.value = NaviampStorageLocationStatus.Changed }
+        onNodeWithText("Storage folder changed").assertIsDisplayed()
+    }
+
     @Test
     fun bothSettingsPagesRenderLiveTotalsAndRefreshStopsWhenSettingsCloses() = runComposeUiTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)

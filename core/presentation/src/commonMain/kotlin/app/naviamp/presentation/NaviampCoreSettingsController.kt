@@ -1,5 +1,13 @@
 package app.naviamp.presentation
 
+import app.naviamp.domain.cache.AudioStorageKind
+import app.naviamp.domain.cache.AudioStorageLocations
+import app.naviamp.domain.cache.withAudioStorageLocations
+import app.naviamp.ui.NaviampStorageLocationUi
+import app.naviamp.ui.NaviampStorageLocationKind
+import app.naviamp.ui.NaviampStorageLocationStatus
+import app.naviamp.ui.naviampStorageFolderPickerTitle
+import kotlinx.coroutines.CancellationException
 import app.naviamp.domain.app.cacheDataClearedStatus
 import app.naviamp.domain.app.databaseResetStatus
 import app.naviamp.domain.app.libraryIndexClearedStatus
@@ -92,6 +100,10 @@ class NaviampCoreSettingsController(
     private val onInterfaceSettingsChanged: (InterfaceSettings) -> Unit = {},
     private val onPlaybackSettingsChanged: (previous: PlaybackSettings, current: PlaybackSettings) -> Unit = { _, _ -> },
     private val testSimilarity: suspend () -> Unit = {},
+    private val audioStorageLocations: AudioStorageLocations? = null,
+    private val chooseStorageDirectory: suspend (String?, String) -> String? = { _, _ -> null },
+    private val loadStorageFolderTitle: suspend (AudioStorageKind) -> String = ::naviampStorageFolderPickerTitle,
+    private val onStorageLocationChanged: suspend () -> Unit = {},
 ) : NaviampCoreCommandController {
     fun saveAlbumArtworkPreference(albumId: String, preference: AlbumArtworkPreference) {
         val shell = stateStore.state.value.shell
@@ -141,20 +153,11 @@ class NaviampCoreSettingsController(
             }
             is NaviampCoreCommand.Settings.ChangePlayback -> changePlayback(settings)
             is NaviampCoreCommand.Settings.ChangeCache -> changeCache(settings.settings)
-            is NaviampCoreCommand.Settings.ChangeDownloadLocation -> {
-                val current = stateStore.state.value.shell.cache.settings
-                changeCache(
-                    requested = current.copy(customDownloadDirectory = settings.location.path),
-                    selectedDownloadLocationId = settings.location.id,
-                )
-            }
-            is NaviampCoreCommand.Settings.ChangeAudioCacheLocation -> {
-                val current = stateStore.state.value.shell.cache.settings
-                changeCache(
-                    requested = current.copy(customAudioCacheDirectory = settings.location.path),
-                    selectedAudioCacheLocationId = settings.location.id,
-                )
-            }
+            is NaviampCoreCommand.Settings.ChangeDownloadLocation,
+            is NaviampCoreCommand.Settings.ChangeAudioCacheLocation,
+            NaviampCoreCommand.Settings.ChooseDownloadFolder,
+            NaviampCoreCommand.Settings.ChooseAudioCacheFolder,
+            -> return NaviampCoreImmediateCommandResult.Deferred
             NaviampCoreCommand.Settings.OpenStats -> updateStatsVisibility(true)
             NaviampCoreCommand.Settings.DismissRadioNotice -> stateStore.update {
                 it.copy(overlays = it.overlays.copy(radioNotice = null))
@@ -171,6 +174,13 @@ class NaviampCoreSettingsController(
     }
 
     override suspend fun execute(command: NaviampCoreCommand): NaviampCoreCommandResult? {
+        when (command) {
+            is NaviampCoreCommand.Settings.ChangeDownloadLocation -> return changeLocation(AudioStorageKind.Downloads, command.location)
+            is NaviampCoreCommand.Settings.ChangeAudioCacheLocation -> return changeLocation(AudioStorageKind.Cache, command.location)
+            NaviampCoreCommand.Settings.ChooseDownloadFolder -> return changeLocation(AudioStorageKind.Downloads, null)
+            NaviampCoreCommand.Settings.ChooseAudioCacheFolder -> return changeLocation(AudioStorageKind.Cache, null)
+            else -> Unit
+        }
         if (command == NaviampCoreCommand.Settings.TestSimilarity) {
             testSimilarity()
             return NaviampCoreCommandResult.Completed
@@ -199,6 +209,9 @@ class NaviampCoreSettingsController(
                     audioCacheLocations = previousCache.audioCacheLocations,
                     selectedDownloadLocationId = previousCache.selectedDownloadLocationId,
                     selectedAudioCacheLocationId = previousCache.selectedAudioCacheLocationId,
+                    storageLocationSelectionAvailable = previousCache.storageLocationSelectionAvailable,
+                    storageLocationBusy = previousCache.storageLocationBusy,
+                    storageLocationStatus = previousCache.storageLocationStatus,
                 )
                 state.shell.copy(
                     cache = refreshedCache,
@@ -250,6 +263,39 @@ class NaviampCoreSettingsController(
         return NaviampCoreCommandResult.Completed
     }
 
+    private suspend fun changeLocation(kind: AudioStorageKind, selected: NaviampStorageLocationUi?): NaviampCoreCommandResult {
+        val locations = audioStorageLocations ?: return NaviampCoreCommandResult.Completed
+        if (stateStore.state.value.shell.cache.storageLocationBusy) return NaviampCoreCommandResult.Completed
+        stateStore.updateShell { it.copy(cache = it.cache.copy(storageLocationBusy = true, storageLocationStatus = null)) }
+        try {
+            val path = selected?.path ?: chooseStorageDirectory(locations.currentDirectory(kind), loadStorageFolderTitle(kind))
+                ?: return NaviampCoreCommandResult.Completed
+            val result = locations.changeDirectory(kind, path, useSubfolder = false)
+            changeCache(stateStore.state.value.shell.cache.settings.withAudioStorageLocations(locations))
+            stateStore.updateShell { shell ->
+                val cache = shell.cache
+                val choices = (if (kind == AudioStorageKind.Downloads) cache.downloadLocations else cache.audioCacheLocations)
+                    .withCurrentAudioDirectory(result.directory)
+                val id = choices.first { it.path == result.directory }.id
+                shell.copy(cache = cache.copy(
+                    downloadLocations = if (kind == AudioStorageKind.Downloads) choices else cache.downloadLocations,
+                    audioCacheLocations = if (kind == AudioStorageKind.Cache) choices else cache.audioCacheLocations,
+                    selectedDownloadLocationId = if (kind == AudioStorageKind.Downloads) id else cache.selectedDownloadLocationId,
+                    selectedAudioCacheLocationId = if (kind == AudioStorageKind.Cache) id else cache.selectedAudioCacheLocationId,
+                    storageLocationStatus = if (result.pendingCleanupCount == 0) NaviampStorageLocationStatus.Changed else NaviampStorageLocationStatus.CleanupPending,
+                ))
+            }
+            onStorageLocationChanged()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            stateStore.updateShell { it.copy(cache = it.cache.copy(storageLocationStatus = NaviampStorageLocationStatus.Failed)) }
+        } finally {
+            stateStore.updateShell { it.copy(cache = it.cache.copy(storageLocationBusy = false)) }
+        }
+        return NaviampCoreCommandResult.Completed
+    }
+
     private fun changeInterface(command: NaviampCoreCommand.Settings.ChangeInterface) {
         val settings = command.settings.normalized()
         interfaceStore.save(settings)
@@ -272,20 +318,14 @@ class NaviampCoreSettingsController(
 
     private fun changeCache(
         requested: app.naviamp.domain.settings.CacheSettings,
-        selectedDownloadLocationId: String? = null,
-        selectedAudioCacheLocationId: String? = null,
     ) {
         val previous = stateStore.state.value.shell.cache.settings
-        val settings = cacheSettings.apply(requested)
+        val settings = cacheSettings.apply(audioStorageLocations?.let(requested::withAudioStorageLocations) ?: requested)
         playbackSettings.cacheSettingsChanged()
         stateStore.updateShell { shell ->
             shell.copy(
                 cache = shell.cache.copy(
                     settings = settings,
-                    selectedDownloadLocationId =
-                        selectedDownloadLocationId ?: shell.cache.selectedDownloadLocationId,
-                    selectedAudioCacheLocationId =
-                        selectedAudioCacheLocationId ?: shell.cache.selectedAudioCacheLocationId,
                 ),
                 downloads = shell.downloads.copy(
                     maxDownloadBytes = settings.maxDownloadBytes,
@@ -304,3 +344,8 @@ class NaviampCoreSettingsController(
         }
     }
 }
+
+internal fun List<NaviampStorageLocationUi>.withCurrentAudioDirectory(path: String): List<NaviampStorageLocationUi> =
+    if (any { it.path == path }) this else this + NaviampStorageLocationUi(
+        id = "custom:$path", label = "", path = path, kind = NaviampStorageLocationKind.Custom,
+    )

@@ -2092,4 +2092,11 @@
     <string name="status_library_index_cleared">Library index cleared</string>
     <string name="status_database_reset">Database reset. Saved servers were removed.</string>
     <string name="status_home_failed">Could not load Home</string>
+    <string name="settings_storage_choose_folder">Choose folder…</string>
+    <string name="settings_storage_move_downloads">Existing downloads will move into the selected folder. Other files are not changed.</string>
+    <string name="settings_storage_discard_cache">Existing cached audio will be deleted, not moved. Other files are not changed.</string>
+    <string name="settings_storage_changing">Changing storage folder…</string>
+    <string name="settings_storage_changed">Storage folder changed</string>
+    <string name="settings_storage_cleanup_pending">Folder changed. Some old files could not be deleted; cleanup will be retried when available.</string>
+    <string name="settings_storage_change_failed">Could not change folder. Check folder access and free space, then try again.</string>
 </resources>

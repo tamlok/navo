@@ -1373,4 +1373,11 @@ Pintasan: %2$s</string>
     <string name="connect_result_failed">Tidak dapat masuk</string>
     <string name="connect_send_my_accounts">Kirim akun saya</string>
     <string name="connect_get_accounts">Ambil akun dari perangkat ini</string>
+    <string name="settings_storage_choose_folder">Pilih folder…</string>
+    <string name="settings_storage_move_downloads">Unduhan yang ada akan dipindahkan ke folder yang dipilih. File lain tidak diubah.</string>
+    <string name="settings_storage_discard_cache">Audio cache yang ada akan dihapus, bukan dipindahkan. File lain tidak diubah.</string>
+    <string name="settings_storage_changing">Mengubah folder penyimpanan…</string>
+    <string name="settings_storage_changed">Folder penyimpanan diubah</string>
+    <string name="settings_storage_cleanup_pending">Folder diubah. Beberapa file lama tidak dapat dihapus; pembersihan akan dicoba lagi saat tersedia.</string>
+    <string name="settings_storage_change_failed">Tidak dapat mengubah folder. Periksa akses folder dan ruang kosong, lalu coba lagi.</string>
 </resources>

@@ -223,6 +223,7 @@ class NaviampCoreOfflinePlaylistActionsTest {
             override fun releaseTrackRetention(sourceId: String, trackId: String) = Unit
         }
         val services = repositoryNaviampCoreDownloadServices(repository, replacement, keep,
+            pruneMissingDownloads = { error("Unexpected missing-file pruning") },
             toCoreDownload = { NaviampCoreDownloadedTrack(it, track(it), 100) }, isStoredDownloadAvailable = { true })
 
         services.storage.remove("source", track("a"))

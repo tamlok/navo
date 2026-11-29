@@ -1559,6 +1559,8 @@ data class NaviampSettingsValueActions(
     val onCacheSettingsChanged: (CacheSettings) -> Unit,
     val onDownloadLocationChanged: (NaviampStorageLocationUi) -> Unit,
     val onAudioCacheLocationChanged: (NaviampStorageLocationUi) -> Unit,
+    val onChooseDownloadFolder: (() -> Unit)? = null,
+    val onChooseAudioCacheFolder: (() -> Unit)? = null,
 )
 
 data class NaviampSettingsMaintenanceActions(
@@ -1602,6 +1604,8 @@ data class NaviampPlaybackSettingsUi(
     val similarityDiagnosticsAvailable: Boolean = false,
 )
 
+enum class NaviampStorageLocationStatus { Changed, CleanupPending, Failed }
+
 data class NaviampCacheSettingsUi(
     val settings: CacheSettings = CacheSettings(),
     val diagnostics: NaviampDiagnosticsUi = NaviampDiagnosticsUi(),
@@ -1612,6 +1616,9 @@ data class NaviampCacheSettingsUi(
     val audioCacheLocations: List<NaviampStorageLocationUi> = emptyList(),
     val selectedDownloadLocationId: String? = null,
     val selectedAudioCacheLocationId: String? = null,
+    val storageLocationSelectionAvailable: Boolean = false,
+    val storageLocationBusy: Boolean = false,
+    val storageLocationStatus: NaviampStorageLocationStatus? = null,
 )
 
 data class NaviampShellCapabilitiesUi(

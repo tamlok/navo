@@ -73,6 +73,7 @@ class StorageDiscoveryAcquisitionStoreTest {
         driver.execute(null, "ALTER TABLE media_source DROP COLUMN aurral_companion", 0)
         driver.execute(null, "ALTER TABLE playback_session_state DROP COLUMN generated_radio_checkpoint_payload", 0)
         driver.execute(null, "DROP TABLE pending_audio_file", 0)
+        driver.execute(null, "DROP TABLE audio_storage_directory", 0)
         NaviampStorageDatabase.Schema.migrate(driver, 29L, NaviampStorageDatabase.Schema.version)
         val preserved = assertNotNull(db.naviampStorageQueries.selectMediaSourceById(source).executeAsOneOrNull())
         assertNull(preserved.aurral_companion)

@@ -1,21 +1,28 @@
 package app.naviamp.android.playback
 
+import android.content.ContentResolver
+import app.naviamp.android.AndroidAudioDirectoryEffects
 import app.naviamp.domain.audio.AudioTag
 import app.naviamp.domain.audio.AudioTagReader
 import app.naviamp.domain.audio.audioTagsFromAudioBytes
 import app.naviamp.domain.audio.MaximumAudioTagProbeBytes
 import app.naviamp.domain.playback.PlaybackLocalAudio
-import java.io.File
 
-class AndroidAudioTagReader : AudioTagReader {
+class AndroidAudioTagReader(resolver: ContentResolver? = null) : AudioTagReader {
+    private val files = AndroidAudioDirectoryEffects(resolver)
+
     override suspend fun read(localAudio: PlaybackLocalAudio): List<AudioTag> {
-        val file = File(localAudio.path)
-        if (!file.isFile) return emptyList()
         return runCatching {
-            file.inputStream().use { input ->
+            files.openInputStream(localAudio.path).use { input ->
                 val buffer = ByteArray(MaximumAudioTagProbeBytes)
-                val read = input.read(buffer)
-                if (read <= 0) emptyList() else audioTagsFromAudioBytes(buffer.copyOf(read))
+                var size = 0
+                while (size < buffer.size) {
+                    val count = input.read(buffer, size, buffer.size - size)
+                    if (count < 0) break
+                    if (count == 0) break
+                    size += count
+                }
+                if (size == 0) emptyList() else audioTagsFromAudioBytes(if (size == buffer.size) buffer else buffer.copyOf(size))
             }
         }.getOrDefault(emptyList())
     }

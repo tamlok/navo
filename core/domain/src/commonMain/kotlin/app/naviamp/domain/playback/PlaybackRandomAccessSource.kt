@@ -11,9 +11,10 @@ interface PlaybackRandomAccessSource {
 }
 
 /** Shared file cursor; blocking is required by the synchronous BASS FILEPROCS ABI. */
-class BassFileCallbacks(private val source: PlaybackRandomAccessSource) {
+class BassFileCallbacks(private val source: PlaybackRandomAccessSource, onClose: () -> Unit = {}) {
     private var position = 0L
     private val lifetime = Job()
+    init { lifetime.invokeOnCompletion { onClose() } }
     fun length(): Long = source.lengthBytes
     fun seek(offset: Long): Boolean {
         if (!lifetime.isActive || offset !in 0..source.lengthBytes) return false

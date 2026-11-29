@@ -205,7 +205,7 @@ class StorageDatabaseInitializerTest {
     }
 
     @Test
-    fun forkVersionThirtyThreePreservesBookmarksRadioCheckpointsAndDownloadsAtVersionThirtyFour() {
+    fun forkVersionThirtyThreePreservesBookmarksRadioCheckpointsAndDownloads() {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         try {
             driver.createForkVersionThirtyThreeSchema()
@@ -242,7 +242,7 @@ class StorageDatabaseInitializerTest {
             repeat(2) {
                 val migrated = initializeNaviampStorageDatabase(driver).naviampStorageQueries
 
-                assertEquals(34L, driver.userVersion())
+                assertEquals(35L, driver.userVersion())
                 assertEquals(sourceBefore, migrated.selectMediaSourceById("source").executeAsOne())
                 assertEquals(downloadsBefore, migrated.selectAllDownloadedAudio().executeAsList())
                 assertEquals(sessionBefore, migrated.selectPlaybackSessionState("source").executeAsOne())
@@ -272,12 +272,13 @@ class StorageDatabaseInitializerTest {
             assertEquals(0L, database.naviampStorageQueries.storageStats().executeAsOne().media_source_count)
             assertEquals(NaviampStorageDatabase.Schema.version, driver.userVersion())
             assertEquals(1L, driver.foreignKeysEnabled())
-            assertEquals(34L, driver.userVersion())
+            assertEquals(35L, driver.userVersion())
             assertEquals(0L, driver.queryLong("SELECT COUNT(*) FROM playlist_playback_bookmark"))
             assertTrue("generated_radio_checkpoint_payload" in driver.tableColumns("playback_session_state"))
             assertEquals(0L, driver.queryLong("SELECT COUNT(*) FROM pending_audio_file"))
             assertEquals(0L, driver.queryLong("SELECT COUNT(*) FROM offline_playlist"))
             assertEquals(0L, driver.queryLong("SELECT COUNT(*) FROM offline_playlist_entry"))
+            assertEquals(0L, driver.queryLong("SELECT COUNT(*) FROM audio_storage_directory"))
         } finally {
             driver.close()
         }
@@ -528,6 +529,7 @@ private fun JdbcSqliteDriver.createVersionThirtyTwoSchema() {
 /** Fork main's version 33 already has bookmarks and checkpoints, but none of migration 33. */
 private fun JdbcSqliteDriver.createForkVersionThirtyThreeSchema() {
     NaviampStorageDatabase.Schema.create(this)
+    execute(null, "DROP TABLE audio_storage_directory", 0)
     execute(null, "DROP TABLE offline_playlist_entry", 0)
     execute(null, "DROP TABLE offline_playlist", 0)
     execute(null, "DROP TABLE pending_audio_file", 0)

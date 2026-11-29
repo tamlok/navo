@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
 import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 
@@ -23,31 +24,31 @@ fun rememberAndroidCoreUriPickers(): AndroidCoreUriPickers {
     val directoryState = AndroidCoreUriPickerRegistry.directoryState
     val documentState = AndroidCoreUriPickerRegistry.documentState
     val directoryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        uri?.let { selected ->
-            runCatching {
+        runCatching {
+            uri?.let { selected ->
                 context.contentResolver.takePersistableUriPermission(
                     selected,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
                 )
             }
-        }
-        directoryState.complete(uri?.toString())
+            uri?.toString()
+        }.fold(directoryState::complete, directoryState::fail)
     }
     val documentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        uri?.let { selected ->
-            runCatching {
+        runCatching {
+            uri?.let { selected ->
                 context.contentResolver.takePersistableUriPermission(
                     selected,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION,
                 )
             }
-        }
-        documentState.complete(uri?.toString())
+            uri?.toString()
+        }.fold(documentState::complete, documentState::fail)
     }
     directoryState.launch = { currentUri ->
-        directoryLauncher.launch(currentUri?.let(Uri::parse))
+        directoryLauncher.launch(currentUri?.let(Uri::parse)?.takeIf { it.scheme == "content" })
     }
     documentState.launch = {
         documentLauncher.launch(AndroidSettingsDocumentMimeTypes)
@@ -82,13 +83,20 @@ internal class AndroidCoreUriPickerState {
             continuation.invokeOnCancellation {
                 if (pending === continuation) pending = null
             }
-            launch(currentUri)
+            try { launch(currentUri) } catch (failure: Throwable) { fail(failure) }
         }
 
     fun complete(uri: String?) {
         pending?.also { continuation ->
             pending = null
             if (continuation.isActive) continuation.resume(uri)
+        }
+    }
+
+    fun fail(failure: Throwable) {
+        pending?.also { continuation ->
+            pending = null
+            if (continuation.isActive) continuation.resumeWithException(failure)
         }
     }
 

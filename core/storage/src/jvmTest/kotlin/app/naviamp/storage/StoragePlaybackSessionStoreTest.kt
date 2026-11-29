@@ -289,6 +289,7 @@ class StoragePlaybackSessionStoreTest {
             driver.execute(null, "DROP TABLE offline_playlist_entry", 0)
             driver.execute(null, "DROP TABLE offline_playlist", 0)
             driver.execute(null, "DROP TABLE pending_audio_file", 0)
+            driver.execute(null, "DROP TABLE audio_storage_directory", 0)
 
             NaviampStorageDatabase.Schema.migrate(driver, 31L, NaviampStorageDatabase.Schema.version)
 
@@ -357,6 +358,7 @@ class StoragePlaybackSessionStoreTest {
             driver.execute(null, "DROP TABLE offline_playlist_entry", 0)
             driver.execute(null, "DROP TABLE offline_playlist", 0)
             driver.execute(null, "DROP TABLE pending_audio_file", 0)
+            driver.execute(null, "DROP TABLE audio_storage_directory", 0)
             NaviampStorageDatabase.Schema.migrate(driver, 32L, NaviampStorageDatabase.Schema.version)
             assertNull(queries.selectPlaybackSessionState(source).executeAsOne().generated_radio_checkpoint_payload)
             assertEquals(session, StoragePlaybackSessionStore(queries, { 43L }).loadPlaybackSession(source))

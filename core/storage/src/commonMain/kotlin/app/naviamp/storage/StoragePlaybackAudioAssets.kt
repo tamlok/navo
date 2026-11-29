@@ -70,3 +70,24 @@ class StoragePlaybackAudioAssets(
             cacheDirectory.playbackAudio(it.filePath, it.sizeBytes, it.streamQuality)
         }
 }
+
+/** Maps recorded paths verbatim; native adapters translate raw paths or opaque document locators to URIs. */
+class StorageRecordedPlaybackAudioAssets(
+    private val downloads: DownloadRepository<StorageDownloadedAudioFile, StorageDownloadedTrack>,
+    private val cache: AudioCacheRepository<StorageCachedAudioFile, StorageCachedAudioMetadata>,
+    private val fileUri: (String) -> String,
+) : PlaybackAudioAssetRepository {
+    override suspend fun downloadedAudio(sourceId: String, trackId: TrackId): PlaybackLocalAudio? =
+        downloads.downloadedAudioFile(sourceId, trackId)?.let { local(it.filePath, it.sizeBytes, it.streamQuality) }
+
+    override suspend fun downloadedAudio(sourceId: String, trackId: TrackId, quality: StreamQuality): PlaybackLocalAudio? =
+        downloads.downloadedAudioFile(sourceId, trackId, quality)?.let { local(it.filePath, it.sizeBytes, it.streamQuality) }
+
+    override suspend fun cachedAudio(sourceId: String, trackId: TrackId, quality: StreamQuality): PlaybackLocalAudio? =
+        cache.cachedAudioFile(sourceId, trackId, quality)?.let { local(it.filePath, it.sizeBytes, it.streamQuality) }
+
+    override suspend fun cachedAudio(sourceId: String, trackId: TrackId): PlaybackLocalAudio? =
+        cache.cachedAudioFile(sourceId, trackId)?.let { local(it.filePath, it.sizeBytes, it.streamQuality) }
+
+    private fun local(path: String, size: Long, quality: StreamQuality?) = PlaybackLocalAudio(path, fileUri(path), size, quality)
+}

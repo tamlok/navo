@@ -1,5 +1,9 @@
 package app.naviamp.android.playback
 
+import android.content.ContentResolver
+import app.naviamp.android.AndroidAudioDirectoryEffects
+import app.naviamp.android.isAndroidAudioDocumentLocator
+import app.naviamp.domain.playback.BassFileCallbacks
 import app.naviamp.domain.bass.BassFilePosition
 import app.naviamp.domain.bass.BassInternetStreamPolicy
 import app.naviamp.domain.bass.BassAudioBackend
@@ -13,6 +17,7 @@ import app.naviamp.domain.playback.AudioMixingMatrix
 
 class AndroidBassAudioBackend(
     private val bass: AndroidBassJni,
+    private val contentResolver: ContentResolver? = null,
 ) : BassAudioBackend {
     override val version: Int
         get() = bass.version
@@ -90,8 +95,8 @@ class AndroidBassAudioBackend(
             .toHandleResult("BASS_StreamCreateFile failed")
 
     override fun createUrlStream(url: String): Result<BassStreamHandle> =
-        bass.createUrlStream(url)
-            .toHandleResult("BASS_StreamCreateURL failed")
+        if (isAndroidAudioDocumentLocator(url)) createDocumentStream(url, decode = false)
+        else bass.createUrlStream(url).toHandleResult("BASS_StreamCreateURL failed")
 
     override fun createRandomAccessStream(source: app.naviamp.domain.playback.PlaybackRandomAccessSource, decode: Boolean): Result<BassStreamHandle> =
         bass.createRandomAccessStream(app.naviamp.domain.playback.BassFileCallbacks(source), decode)
@@ -102,12 +107,28 @@ class AndroidBassAudioBackend(
             .toHandleResult("BASS_StreamCreateFile decode failed")
 
     override fun createUrlDecodeStream(url: String): Result<BassStreamHandle> =
-        bass.createUrlDecodeStream(url)
-            .toHandleResult("BASS_StreamCreateURL decode failed")
+        if (isAndroidAudioDocumentLocator(url)) createDocumentStream(url, decode = true)
+        else bass.createUrlDecodeStream(url).toHandleResult("BASS_StreamCreateURL decode failed")
 
     override fun createBoundedUrlDecodeStream(url: String): Result<BassStreamHandle> =
-        bass.createUrlDecodeStream(url, bounded = true)
-            .toHandleResult("BASS_StreamCreateURL bounded decode failed")
+        if (isAndroidAudioDocumentLocator(url)) createDocumentStream(url, decode = true)
+        else bass.createUrlDecodeStream(url, bounded = true).toHandleResult("BASS_StreamCreateURL bounded decode failed")
+
+    private fun createDocumentStream(path: String, decode: Boolean): Result<BassStreamHandle> = runCatching {
+        val source = AndroidAudioDirectoryEffects(contentResolver).openRandomAccessSource(path)
+        try {
+            val callbacks = BassFileCallbacks(source, onClose = source::close)
+            try {
+                bass.createRandomAccessStream(callbacks, decode).toHandleResult("BASS audio document stream failed").getOrThrow()
+            } catch (failure: Throwable) {
+                callbacks.close()
+                throw failure
+            }
+        } catch (failure: Throwable) {
+            source.close()
+            throw failure
+        }
+    }
 
     override fun createMixer(
         frequency: Int,

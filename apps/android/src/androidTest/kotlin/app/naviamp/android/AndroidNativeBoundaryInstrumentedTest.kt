@@ -31,13 +31,18 @@ class AndroidNativeBoundaryInstrumentedTest {
         val bass = AndroidBassJni.load().getOrThrow()
         assertTrue(bass.init())
         try {
+            var invalidCloseCount = 0
             val invalid = app.naviamp.domain.playback.BassFileCallbacks(object : app.naviamp.domain.playback.PlaybackRandomAccessSource {
                 override val lengthBytes = 64L
                 override suspend fun read(offset: Long, count: Int) = ByteArray(minOf(count.toLong(), lengthBytes - offset).toInt())
-            })
+            }, onClose = { invalidCloseCount++ })
             assertEquals(0, bass.createRandomAccessStream(invalid, true))
             assertFalse(invalid.seek(0), "Failed native creation must close the callback cursor")
-            val stream = bass.createRandomAccessStream(app.naviamp.domain.playback.BassFileCallbacks(source), true)
+            invalid.close()
+            assertEquals(1, invalidCloseCount)
+            var closeCount = 0
+            val callbacks = app.naviamp.domain.playback.BassFileCallbacks(source, onClose = { closeCount++ })
+            val stream = bass.createRandomAccessStream(callbacks, true)
             assertTrue(stream != 0, "Native callbacks failed: ${bass.lastErrorCode}")
             try {
                 assertTrue(bass.seek(stream, 0.5))
@@ -45,6 +50,8 @@ class AndroidNativeBoundaryInstrumentedTest {
                 assertTrue(bass.readFloatData(stream, samples) > 0)
                 assertTrue(samples.any { it != 0f })
             } finally { assertTrue(bass.freeStream(stream)) }
+            callbacks.close()
+            assertEquals(1, closeCount)
         } finally { bass.free() }
     }
 

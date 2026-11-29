@@ -1390,4 +1390,11 @@
     <string name="connect_result_failed">Не удалось войти</string>
     <string name="connect_send_my_accounts">Отправить мои аккаунты</string>
     <string name="connect_get_accounts">Получить аккаунты с этого устройства</string>
+    <string name="settings_storage_choose_folder">Выбрать папку…</string>
+    <string name="settings_storage_move_downloads">Существующие загрузки будут перемещены в выбранную папку. Другие файлы не изменятся.</string>
+    <string name="settings_storage_discard_cache">Существующий аудиокэш будет удалён, а не перемещён. Другие файлы не изменятся.</string>
+    <string name="settings_storage_changing">Изменение папки хранения…</string>
+    <string name="settings_storage_changed">Папка хранения изменена</string>
+    <string name="settings_storage_cleanup_pending">Папка изменена. Некоторые старые файлы не удалось удалить; очистка будет повторена, когда они станут доступны.</string>
+    <string name="settings_storage_change_failed">Не удалось изменить папку. Проверьте права доступа и свободное место, затем повторите попытку.</string>
 </resources>

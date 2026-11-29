@@ -2069,4 +2069,11 @@
     <string name="connect_result_failed">No se pudo iniciar sesión</string>
     <string name="connect_send_my_accounts">Enviar mis cuentas</string>
     <string name="connect_get_accounts">Obtener cuentas de este dispositivo</string>
+    <string name="settings_storage_choose_folder">Elegir carpeta…</string>
+    <string name="settings_storage_move_downloads">Las descargas existentes se moverán a la carpeta seleccionada. Los demás archivos no cambiarán.</string>
+    <string name="settings_storage_discard_cache">El audio en caché se eliminará, no se moverá. Los demás archivos no cambiarán.</string>
+    <string name="settings_storage_changing">Cambiando carpeta de almacenamiento…</string>
+    <string name="settings_storage_changed">Carpeta de almacenamiento cambiada</string>
+    <string name="settings_storage_cleanup_pending">Carpeta cambiada. Algunos archivos antiguos no se pudieron eliminar; se volverá a intentar cuando estén disponibles.</string>
+    <string name="settings_storage_change_failed">No se pudo cambiar la carpeta. Comprueba el acceso y el espacio libre e inténtalo de nuevo.</string>
 </resources>

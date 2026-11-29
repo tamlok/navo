@@ -47,6 +47,7 @@ class NaviampCoreDownloadedAvailabilityTest {
             override fun releaseTrackRetention(sourceId: String, trackId: String) = error("Released retention")
         }
         val services = repositoryNaviampCoreDownloadServices(repository, replacement, keep,
+            pruneMissingDownloads = { error("Unexpected destructive pruning") },
             toCoreDownload = { it }, isStoredDownloadAvailable = { it.storageId != "missing" })
         assertEquals(listOf(rows[0]), services.storage.availableDownloads("source"))
         assertEquals(emptyList(), services.storage.availableDownloads("other-source"))

@@ -1,6 +1,8 @@
 package app.naviamp.desktop
 
 import app.cash.sqldelight.db.SqlDriver
+import app.naviamp.domain.cache.AudioByteStore
+import app.naviamp.domain.cache.AudioStorageKind
 import app.naviamp.domain.cache.AudioByteStoreService
 import app.naviamp.domain.cache.CacheMaintenanceRepository
 import app.naviamp.domain.cache.MaximumPersistentArtworkCacheBytes
@@ -8,6 +10,7 @@ import app.naviamp.domain.cache.StorageCacheStats
 import app.naviamp.domain.network.KtorSharedHttpClient
 import app.naviamp.storage.NaviampStorageDatabase
 import app.naviamp.storage.StorageAudioStore
+import app.naviamp.storage.StorageAudioLocations
 import app.naviamp.storage.DefaultStorageAudioCacheBytes
 import app.naviamp.storage.DefaultStorageAudioWaveformCacheBytes
 import app.naviamp.storage.StorageCoreRepositoryCatalog
@@ -25,8 +28,9 @@ class DesktopStorageRepositories private constructor(
     internal val database: NaviampStorageDatabase,
     private val repositories: StorageCoreRepositoryCatalog,
     val objectBytes: StorageObjectByteStore,
-    val audioCacheBytes: DesktopMutableAudioByteStore,
-    val downloadBytes: DesktopMutableAudioByteStore,
+    val audioCacheBytes: AudioByteStore,
+    val downloadBytes: AudioByteStore,
+    val audioLocations: StorageAudioLocations,
     val audioStore: StorageAudioStore,
 ) : AutoCloseable {
     val mediaSources get() = repositories.mediaSources
@@ -71,14 +75,21 @@ class DesktopStorageRepositories private constructor(
             return try {
                 val database = initializeNaviampStorageDatabase(driver)
                 val databasePath = Path.of(location.directoryPath).resolve(location.fileName)
-                val audioCacheBytes = DesktopMutableAudioByteStore(audioCacheDirectory)
-                val downloadBytes = DesktopMutableAudioByteStore(downloadDirectory)
+                val audioLocations = StorageAudioLocations(
+                    queries = database.naviampStorageQueries,
+                    effects = DesktopAudioDirectoryEffects(),
+                    initialDownloadDirectory = downloadDirectory.toAbsolutePath().normalize().toString(),
+                    initialCacheDirectory = audioCacheDirectory.toAbsolutePath().normalize().toString(),
+                    nowEpochMillis = nowEpochMillis,
+                )
+                val audioCacheBytes = audioLocations.byteStore(AudioStorageKind.Cache)
+                val downloadBytes = audioLocations.byteStore(AudioStorageKind.Downloads)
                 val knownFiles = DesktopKnownFileDeleter()
                 val deleteCached: (String) -> Boolean = { filePath ->
-                    runCatching { knownFiles.deleteOwnedAudioFile(audioCacheDirectory, Path.of(filePath)) }.getOrDefault(false)
+                    audioLocations.deleteKnownFile(AudioStorageKind.Cache, filePath)
                 }
                 val deleteDownloaded: (String) -> Boolean = { filePath ->
-                    runCatching { knownFiles.deleteOwnedAudioFile(downloadDirectory, Path.of(filePath)) }.getOrDefault(false)
+                    audioLocations.deleteKnownFile(AudioStorageKind.Downloads, filePath)
                 }
                 val repositories = StorageCoreRepositoryCatalog(
                     database = database,
@@ -92,8 +103,8 @@ class DesktopStorageRepositories private constructor(
                     maxAudioBytes = maxAudioBytes,
                     maxAudioWaveformBytes = maxAudioWaveformBytes,
                     maxHotImageBytes = 0L,
-                    audioCacheDirectory = { audioCacheDirectory.toAbsolutePath().toString() },
-                    downloadDirectory = { downloadDirectory.toAbsolutePath().toString() },
+                    audioCacheDirectory = { audioLocations.currentDirectory(AudioStorageKind.Cache) },
+                    downloadDirectory = { audioLocations.currentDirectory(AudioStorageKind.Downloads) },
                     clearAdditionalData = { legacyDatabaseFilesOnReset.forEach(knownFiles::deleteFile) },
                 )
                 val httpClient = KtorSharedHttpClient()
@@ -109,18 +120,20 @@ class DesktopStorageRepositories private constructor(
                     ),
                     audioCacheBytes = audioCacheBytes,
                     downloadBytes = downloadBytes,
+                    audioLocations = audioLocations,
                     audioStore = StorageAudioStore(
                         queries = database.naviampStorageQueries,
                         audioCacheByteStoreService = AudioByteStoreService(audioCacheBytes, httpClient),
                         downloadAudioByteStoreService = AudioByteStoreService(downloadBytes, httpClient),
                         nowEpochMillis = nowEpochMillis,
-                        cachedAudioFileExists = { Files.isRegularFile(Path.of(it)) },
-                        downloadedAudioFileExists = { Files.isRegularFile(Path.of(it)) },
+                        cachedAudioFileExists = audioLocations::exists,
+                        downloadedAudioFileExists = audioLocations::exists,
                         deleteKnownAudioCacheFile = deleteCached,
                         deleteKnownDownloadFile = deleteDownloaded,
                         workContext = DesktopStorageWorkDispatcher,
                         maxAudioCacheBytes = maxAudioBytes,
                         protectedTrackIds = repositories::protectedCachedAudioTrackIds,
+                        audioLocations = audioLocations,
                     ),
                 )
             } catch (failure: Throwable) {

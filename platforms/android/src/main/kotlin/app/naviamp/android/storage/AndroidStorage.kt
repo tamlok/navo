@@ -5,6 +5,7 @@ import app.naviamp.android.security.AndroidKeystoreCredentialProtector
 import app.naviamp.domain.StreamQuality
 import app.naviamp.domain.TrackId
 import app.naviamp.domain.cache.AudioCacheRepository
+import app.naviamp.domain.cache.AudioStorageKind
 import app.naviamp.domain.cache.AudioWaveformCacheRepository
 import app.naviamp.domain.cache.AudioWaveformStorageRepository
 import app.naviamp.domain.cache.CacheMaintenanceRepository
@@ -39,6 +40,7 @@ import app.naviamp.domain.settings.PlaybackSessionSettings
 import app.naviamp.domain.source.SavedMediaSource
 import app.naviamp.domain.waveform.AudioWaveform
 import app.naviamp.storage.DefaultStorageAudioCacheBytes
+import app.naviamp.storage.StorageAudioLocations
 import app.naviamp.storage.StorageAudioStore
 import app.naviamp.storage.StorageCachedAudioFile
 import app.naviamp.storage.StorageCachedAudioMetadata
@@ -83,16 +85,14 @@ class AndroidStorage private constructor(
     constructor(
         context: Context,
         lyricsHttpClient: SharedHttpClient = KtorSharedHttpClient(),
-    ) : this(AndroidStorageGraph(context.applicationContext, lyricsHttpClient))
+        initialDownloadDirectory: String? = null,
+        initialAudioCacheDirectory: String? = null,
+    ) : this(AndroidStorageGraph(context.applicationContext, lyricsHttpClient, initialDownloadDirectory, initialAudioCacheDirectory))
 
-    val audioCacheDirectory: File get() = graph.audioFiles.audioCacheDirectory
-    val downloadDirectory: File get() = graph.audioFiles.downloadDirectory
+    val audioLocations: StorageAudioLocations get() = graph.audioLocations
+    suspend fun pruneMissingDownloadedAudio(sourceId: String): Int = graph.audioStore.pruneMissingDownloadedAudio(sourceId)
 
     override fun close() = graph.close()
-
-    fun updateDownloadDirectory(directory: File) = graph.audioFiles.updateDownloadDirectory(directory)
-
-    fun updateAudioCacheDirectory(directory: File) = graph.audioFiles.updateAudioCacheDirectory(directory)
 
     override fun updateAudioCacheLimit(maxBytes: Long) {
         graph.audioStore.updateAudioCacheLimit(maxBytes)
@@ -151,6 +151,8 @@ class AndroidStorage private constructor(
 private class AndroidStorageGraph(
     private val context: Context,
     lyricsHttpClient: SharedHttpClient,
+    initialDownloadDirectory: String?,
+    initialAudioCacheDirectory: String?,
 ) : AutoCloseable {
     private val driver = AndroidStorageDatabaseDriverFactory(context).create(
         StorageDatabaseLocation(
@@ -160,9 +162,15 @@ private class AndroidStorageGraph(
     )
     private val database = initializeNaviampStorageDatabase(driver)
     val httpClient = KtorSharedHttpClient()
+    val audioLocations = StorageAudioLocations(
+        queries = database.naviampStorageQueries,
+        effects = AndroidAudioDirectoryEffects(context.contentResolver),
+        initialDownloadDirectory = initialDownloadDirectory ?: File(context.filesDir, "downloads").absolutePath,
+        initialCacheDirectory = initialAudioCacheDirectory ?: File(context.cacheDir, "audio-cache").absolutePath,
+        nowEpochMillis = ::nowMillis,
+    )
     val audioFiles = AndroidAudioFileServices(
-        initialAudioCacheDirectory = File(context.cacheDir, "audio-cache"),
-        initialDownloadDirectory = File(context.filesDir, "downloads"),
+        locations = audioLocations,
         httpClient = httpClient,
     )
     val repositories = StorageCoreRepositoryCatalog(
@@ -171,23 +179,24 @@ private class AndroidStorageGraph(
         nowEpochMillis = ::nowMillis,
         databaseLabel = AndroidStorageDatabaseName,
         databaseBytes = { context.getDatabasePath(AndroidStorageDatabaseName).length() },
-        deleteKnownAudioCacheFile = audioFiles::deleteKnownAudioCacheFile,
-        deleteKnownDownloadFile = audioFiles::deleteKnownDownloadFile,
-        audioCacheDirectory = { audioFiles.audioCacheDirectory.absolutePath },
-        downloadDirectory = { audioFiles.downloadDirectory.absolutePath },
+        deleteKnownAudioCacheFile = { audioLocations.deleteKnownFile(AudioStorageKind.Cache, it) },
+        deleteKnownDownloadFile = { audioLocations.deleteKnownFile(AudioStorageKind.Downloads, it) },
+        audioCacheDirectory = { audioLocations.currentDirectory(AudioStorageKind.Cache) },
+        downloadDirectory = { audioLocations.currentDirectory(AudioStorageKind.Downloads) },
     )
     val audioStore = StorageAudioStore(
         queries = database.naviampStorageQueries,
         audioCacheByteStoreService = audioFiles.audioCacheByteStoreService,
         downloadAudioByteStoreService = audioFiles.downloadAudioByteStoreService,
         nowEpochMillis = ::nowMillis,
-        cachedAudioFileExists = { File(it).isFile },
-        downloadedAudioFileExists = { File(it).isFile },
-        deleteKnownAudioCacheFile = audioFiles::deleteKnownAudioCacheFile,
-        deleteKnownDownloadFile = audioFiles::deleteKnownDownloadFile,
+        cachedAudioFileExists = audioLocations::exists,
+        downloadedAudioFileExists = audioLocations::exists,
+        deleteKnownAudioCacheFile = { audioLocations.deleteKnownFile(AudioStorageKind.Cache, it) },
+        deleteKnownDownloadFile = { audioLocations.deleteKnownFile(AudioStorageKind.Downloads, it) },
         workContext = Dispatchers.IO,
         maxAudioCacheBytes = DefaultStorageAudioCacheBytes,
         protectedTrackIds = repositories::protectedCachedAudioTrackIds,
+        audioLocations = audioLocations,
     )
     val imageBytes = ObjectByteStoreService(
         StorageObjectByteStore(

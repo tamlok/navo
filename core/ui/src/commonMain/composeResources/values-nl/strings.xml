@@ -1378,4 +1378,11 @@
     <string name="connect_result_failed">Aanmelden mislukt</string>
     <string name="connect_send_my_accounts">Mijn accounts sturen</string>
     <string name="connect_get_accounts">Accounts van dit apparaat ophalen</string>
+    <string name="settings_storage_choose_folder">Map kiezen…</string>
+    <string name="settings_storage_move_downloads">Bestaande downloads worden naar de gekozen map verplaatst. Andere bestanden blijven ongewijzigd.</string>
+    <string name="settings_storage_discard_cache">Bestaande audio in de cache wordt verwijderd, niet verplaatst. Andere bestanden blijven ongewijzigd.</string>
+    <string name="settings_storage_changing">Opslagmap wijzigen…</string>
+    <string name="settings_storage_changed">Opslagmap gewijzigd</string>
+    <string name="settings_storage_cleanup_pending">Map gewijzigd. Sommige oude bestanden konden niet worden verwijderd; het opruimen wordt opnieuw geprobeerd zodra ze beschikbaar zijn.</string>
+    <string name="settings_storage_change_failed">Kan de map niet wijzigen. Controleer de maptoegang en vrije ruimte en probeer het opnieuw.</string>
 </resources>

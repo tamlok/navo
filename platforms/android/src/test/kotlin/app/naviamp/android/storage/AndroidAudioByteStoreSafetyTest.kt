@@ -24,9 +24,10 @@ class AndroidAudioByteStoreSafetyTest {
             writeBytes(byteArrayOf(3))
         }
 
-        AndroidAudioByteStore(root).deleteAudioBytes(tracked.absolutePath)
-        AndroidAudioByteStore(root).deleteAudioBytes(trackedConverted.absolutePath)
-        AndroidAudioByteStore(root).deleteAudioBytes(databasePathThatIsNotAFile.absolutePath)
+        val store = AndroidAudioDirectoryEffects().byteStore(root.absolutePath)
+        store.deleteAudioBytes(tracked.absolutePath)
+        store.deleteAudioBytes(trackedConverted.absolutePath)
+        store.deleteAudioBytes(databasePathThatIsNotAFile.absolutePath)
 
         assertFalse(tracked.exists())
         assertFalse(trackedConverted.exists())
@@ -40,14 +41,14 @@ class AndroidAudioByteStoreSafetyTest {
     @Test
     fun writesRenameTheValidatedTemporaryFileAndFailuresLeaveNothing(): Unit = runBlocking {
         val root = Files.createTempDirectory("naviamp-android-audio-write").toFile()
-        val store = AndroidAudioByteStore(root)
+        val store = AndroidAudioDirectoryEffects().byteStore(root.absolutePath)
         val name = "0123456789abcdef0123456789abcdef.flac"
 
         val stored = store.writeAudioBytes("0123456789abcdef0123456789abcdef.part", "failed") { writer: AudioByteWriter ->
             writer.write(byteArrayOf(1, 2, 3), 3)
             name
         }
-        assertEquals(store.audioFilePath(name), stored.filePath)
+        assertEquals(AndroidAudioDirectoryEffects().filePath(root.absolutePath, name), stored.filePath)
         assertContentEquals(byteArrayOf(1, 2, 3), root.resolve(name).readBytes())
         assertFalse(root.resolve("0123456789abcdef0123456789abcdef.part").exists())
 
@@ -59,5 +60,42 @@ class AndroidAudioByteStoreSafetyTest {
         }
         assertEquals(listOf(name), root.list()!!.toList())
         root.deleteRecursively()
+    }
+
+    @Test
+    fun collisionsNeverOverwriteAndOnlyCreatedTemporaryFilesAreRemoved(): Unit = runBlocking {
+        val root = Files.createTempDirectory("naviamp-android-audio-exclusive").toFile()
+        val effects = AndroidAudioDirectoryEffects()
+        val store = effects.byteStore(root.absolutePath)
+        val name = effects.newFileName("wav")
+        val temporaryName = effects.newFileName("part")
+        val target = root.resolve(name).apply { writeBytes(byteArrayOf(7, 8, 9)) }
+        val temporary = root.resolve(temporaryName).apply { writeBytes(byteArrayOf(6)) }
+        try {
+            assertFailsWith<app.naviamp.domain.cache.AudioStorageFileCollision> { store.audioFilePath(name) }
+            assertFailsWith<app.naviamp.domain.cache.AudioStorageFileCollision> {
+                store.writeAudioBytes(temporaryName, "failed") { name }
+            }
+            assertContentEquals(byteArrayOf(6), temporary.readBytes())
+            temporary.delete()
+            val collision = assertFailsWith<app.naviamp.domain.cache.AudioStorageFileCollision> {
+                store.writeAudioBytes(temporaryName, "failed") { writer -> writer.write(byteArrayOf(1, 2), 2); name }
+            }
+            assertEquals(target.absolutePath, collision.path)
+            assertContentEquals(byteArrayOf(7, 8, 9), target.readBytes())
+            assertFalse(temporary.exists())
+            assertEquals(target.toURI().toString(), androidAudioFileUri(target.absolutePath))
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
+    fun missingDirectoryIsAnAccessFailureRatherThanAMissingAudioFile() {
+        val root = Files.createTempDirectory("naviamp-android-audio-missing").toFile()
+        val effects = AndroidAudioDirectoryEffects()
+        try {
+            val name = effects.newFileName("wav")
+            assertFalse(effects.exists(root.resolve(name).absolutePath))
+            assertFailsWith<java.nio.file.NoSuchFileException> { effects.exists(root.resolve("offline/$name").absolutePath) }
+        } finally { root.deleteRecursively() }
     }
 }

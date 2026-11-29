@@ -1382,4 +1382,11 @@
     <string name="connect_result_failed">Connexion impossible</string>
     <string name="connect_send_my_accounts">Envoyer mes comptes</string>
     <string name="connect_get_accounts">Récupérer les comptes de cet appareil</string>
+    <string name="settings_storage_choose_folder">Choisir un dossier…</string>
+    <string name="settings_storage_move_downloads">Les téléchargements existants seront déplacés dans le dossier sélectionné. Les autres fichiers ne seront pas modifiés.</string>
+    <string name="settings_storage_discard_cache">Les fichiers audio en cache seront supprimés, et non déplacés. Les autres fichiers ne seront pas modifiés.</string>
+    <string name="settings_storage_changing">Changement du dossier de stockage…</string>
+    <string name="settings_storage_changed">Dossier de stockage modifié</string>
+    <string name="settings_storage_cleanup_pending">Dossier modifié. Certains anciens fichiers n’ont pas pu être supprimés ; le nettoyage sera réessayé lorsqu’ils seront disponibles.</string>
+    <string name="settings_storage_change_failed">Impossible de changer de dossier. Vérifiez les droits d’accès et l’espace libre, puis réessayez.</string>
 </resources>

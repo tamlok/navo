@@ -88,6 +88,8 @@ sealed interface NaviampCoreCommand {
         data class ChangeCache(val settings: CacheSettings) : Settings
         data class ChangeDownloadLocation(val location: NaviampStorageLocationUi) : Settings
         data class ChangeAudioCacheLocation(val location: NaviampStorageLocationUi) : Settings
+        data object ChooseDownloadFolder : Settings
+        data object ChooseAudioCacheFolder : Settings
         data object OpenStats : Settings
         data object TestSimilarity : Settings
         data object DismissRadioNotice : Settings

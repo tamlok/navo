@@ -1,0 +1,9 @@
+CREATE TABLE audio_storage_directory (
+  kind TEXT NOT NULL,
+  directory TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(kind, directory)
+);
+
+CREATE UNIQUE INDEX audio_storage_active_directory
+ON audio_storage_directory(kind) WHERE active = 1;

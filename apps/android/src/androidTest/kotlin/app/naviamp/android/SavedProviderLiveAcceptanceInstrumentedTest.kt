@@ -6,6 +6,7 @@ import android.os.ParcelFileDescriptor
 import app.naviamp.domain.Playlist
 import app.naviamp.domain.Track
 import app.naviamp.domain.TrackId
+import app.naviamp.domain.cache.AudioStorageKind
 import app.naviamp.presentation.*
 import app.naviamp.ui.NaviampConnectionSettingsUi
 import kotlinx.coroutines.async
@@ -279,8 +280,9 @@ class SavedProviderLiveAcceptanceInstrumentedTest {
             val metadata = JSONObject().put("source", source.id).put("previous", previous)
                 .put("wifi", shell("settings get global wifi_on")).put("data", shell("settings get global mobile_data"))
                 .put("tracks", org.json.JSONArray(tracks.map { it.id.value }))
+            metadata.put("downloadDirectory", storage.audioLocations.currentDirectory(AudioStorageKind.Downloads))
             marker.writeText(metadata.toString())
-            directory.mkdirs(); storage.updateDownloadDirectory(directory)
+            storage.audioLocations.changeDirectory(AudioStorageKind.Downloads, directory.absolutePath, useSubfolder = false)
             for (track in tracks) storage.downloadAudioTrack(source.id, provider, track, StreamQuality.Original, 500_000_000)
             connect(source.id)
             send(NaviampCoreCommand.Downloads.Refresh)
@@ -295,7 +297,7 @@ class SavedProviderLiveAcceptanceInstrumentedTest {
             shell("svc wifi ${if (metadata.getString("wifi") == "1") "enable" else "disable"}")
             shell("svc data ${if (metadata.getString("data") == "1") "enable" else "disable"}")
         }
-        storage.updateDownloadDirectory(directory)
+        assertEquals(directory.canonicalPath, storage.audioLocations.currentDirectory(AudioStorageKind.Downloads))
         try {
             if (phase == "cleanup") return
             assertEquals("0", shell("settings get global wifi_on"))
@@ -358,6 +360,7 @@ class SavedProviderLiveAcceptanceInstrumentedTest {
                 control(app.naviamp.ui.NowPlayingPlaybackAction.Stop)
                 restoreNetwork()
                 for (id in ids) storage.removeDownloadedAudio(source.id, id)
+                storage.audioLocations.changeDirectory(AudioStorageKind.Downloads, metadata.getString("downloadDirectory"), useSubfolder = false)
                 directory.deleteRecursively()
                 val previous = metadata.optString("previous")
                 if (previous.isNotBlank() && previous != "null") {
@@ -398,11 +401,12 @@ class SavedProviderLiveAcceptanceInstrumentedTest {
         val directory = File(instrumentation.targetContext.cacheDir, "acceptance-download-failures-$providerId")
         check(!directory.exists())
         directory.mkdirs()
-        storage.updateDownloadDirectory(directory)
+        val previousDownloadDirectory = storage.audioLocations.currentDirectory(AudioStorageKind.Downloads)
+        storage.audioLocations.changeDirectory(AudioStorageKind.Downloads, directory.absolutePath, useSubfolder = false)
         suspend fun download(p: MediaProvider = provider) = storage.downloadAudioTrack(
             sourceId, p, target, StreamQuality.Original, Long.MAX_VALUE,
         )
-        fun noPartialFiles() = assertFalse(directory.listFiles().orEmpty().any { it.name.endsWith(".tmp") })
+        fun noPartialFiles() = assertFalse(directory.listFiles().orEmpty().any { it.name.endsWith(".part") })
         try {
             val saved = storage.downloadAudioTrack(sourceId, provider, original, StreamQuality.Original, Long.MAX_VALUE)
             record("reference download saved")
@@ -560,6 +564,7 @@ class SavedProviderLiveAcceptanceInstrumentedTest {
             }
             val services = repositoryNaviampCoreDownloadServices(storage, storage, storage,
                 toCoreDownload = { NaviampCoreDownloadedTrack(it.filePath, it.track, it.sizeBytes, it.qualityKey) },
+                pruneMissingDownloads = storage::pruneMissingDownloadedAudio,
                 isStoredDownloadAvailable = { File(it.filePath).isFile })
             val state = NaviampCoreStateStore()
             fun select(id: String) = state.updateShell { it.copy(
@@ -608,6 +613,7 @@ class SavedProviderLiveAcceptanceInstrumentedTest {
                 children.joinAll()
                 restoreNetwork()
                 for (track in tracks) storage.removeDownloadedAudio(sourceId, track.id)
+                storage.audioLocations.changeDirectory(AudioStorageKind.Downloads, previousDownloadDirectory, useSubfolder = false)
                 directory.deleteRecursively()
                 connected()
             }
@@ -640,6 +646,7 @@ class SavedProviderLiveAcceptanceInstrumentedTest {
             val other = available[1]
             val metadata = JSONObject().put("source", sourceId).put("target", target.id.value)
                 .put("other", other.id.value)
+                .put("downloadDirectory", storage.audioLocations.currentDirectory(AudioStorageKind.Downloads))
             if (scenario.startsWith("playlist")) {
                 val playlist = provider.createPlaylist("Naviamp termination ${System.currentTimeMillis()}", listOf(other.id))
                 metadata.put("playlist", playlist.id)
@@ -660,7 +667,7 @@ class SavedProviderLiveAcceptanceInstrumentedTest {
             } else {
                 check(!directory.exists())
                 directory.mkdirs()
-                storage.updateDownloadDirectory(directory)
+                storage.audioLocations.changeDirectory(AudioStorageKind.Downloads, directory.absolutePath, useSubfolder = false)
                 marker.writeText(metadata.toString())
                 var bytesWritten = 0L
                 val controlled = object : MediaProvider by provider {
@@ -708,12 +715,12 @@ class SavedProviderLiveAcceptanceInstrumentedTest {
                 record("termination playlist deleted")
             }
         } else {
-            storage.updateDownloadDirectory(directory)
+            assertEquals(directory.canonicalPath, storage.audioLocations.currentDirectory(AudioStorageKind.Downloads))
             try {
                 val existing = storage.downloadedAudioFile(sourceId, targetId)
                 if (scenario == "download-partial") {
                     assertNull(existing)
-                    assertTrue(directory.listFiles().orEmpty().any { it.name.endsWith(".tmp") && it.length() >= 16_384 })
+                    assertTrue(directory.listFiles().orEmpty().any { it.name.endsWith(".part") && it.length() >= 16_384 })
                 } else assertNotNull(existing)
                 var requests = 0
                 val counted = object : MediaProvider by provider {
@@ -727,7 +734,7 @@ class SavedProviderLiveAcceptanceInstrumentedTest {
                 assertEquals(if (scenario == "download-partial") 1 else 0, requests)
                 assertTrue(stored.sizeBytes > 4096)
                 assertEquals(stored.sizeBytes, File(stored.filePath).length())
-                assertFalse(directory.listFiles().orEmpty().any { it.name.endsWith(".tmp") })
+                assertFalse(directory.listFiles().orEmpty().any { it.name.endsWith(".part") })
                 assertEquals(stored, storage.downloadAudioTrack(sourceId, counted, target, StreamQuality.Original, 500_000_000))
                 assertEquals(if (scenario == "download-partial") 1 else 0, requests)
                 val bass = AndroidBassJni.load().getOrThrow()
@@ -741,6 +748,7 @@ class SavedProviderLiveAcceptanceInstrumentedTest {
                 record("$scenario recovery passed; requests=$requests; native decode passed")
             } finally {
                 storage.removeDownloadedAudio(sourceId, targetId)
+                storage.audioLocations.changeDirectory(AudioStorageKind.Downloads, metadata.getString("downloadDirectory"), useSubfolder = false)
                 directory.deleteRecursively() // Exclusively this test's isolated directory.
                 marker.delete()
                 record("termination download removed")

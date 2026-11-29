@@ -1379,4 +1379,11 @@
     <string name="connect_result_failed">साइन इन नहीं हो सका</string>
     <string name="connect_send_my_accounts">मेरे खाते भेजें</string>
     <string name="connect_get_accounts">इस डिवाइस से खाते लें</string>
+    <string name="settings_storage_choose_folder">फ़ोल्डर चुनें…</string>
+    <string name="settings_storage_move_downloads">मौजूदा डाउनलोड चुने गए फ़ोल्डर में ले जाए जाएँगे। अन्य फ़ाइलें नहीं बदलेंगी।</string>
+    <string name="settings_storage_discard_cache">मौजूदा कैश किया गया ऑडियो हटाया जाएगा, स्थानांतरित नहीं किया जाएगा। अन्य फ़ाइलें नहीं बदलेंगी।</string>
+    <string name="settings_storage_changing">स्टोरेज फ़ोल्डर बदला जा रहा है…</string>
+    <string name="settings_storage_changed">स्टोरेज फ़ोल्डर बदल दिया गया</string>
+    <string name="settings_storage_cleanup_pending">फ़ोल्डर बदल दिया गया। कुछ पुरानी फ़ाइलें हटाई नहीं जा सकीं; उपलब्ध होने पर फिर से सफ़ाई की जाएगी।</string>
+    <string name="settings_storage_change_failed">फ़ोल्डर नहीं बदला जा सका। फ़ोल्डर की अनुमति और खाली जगह जाँचें, फिर दोबारा कोशिश करें।</string>
 </resources>

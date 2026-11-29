@@ -4,6 +4,10 @@ Release changes are grouped into user-facing Features, Bug Fixes, and deployment
 
 ## Unreleased
 
+### Improvements
+
+- Choose custom download and audio-cache folders on Windows and Android. Both use the selected folder directly. Existing downloads move to the new location; cached audio is cleared instead. Folder choices stay device-local, and cleanup leaves unrelated files untouched.
+
 ## v1.2.0
 
 Navo 1.2.0 adds QR pairing and selected-account transfer between devices, and fixes connection editing and Android media controls.

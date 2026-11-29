@@ -1390,4 +1390,11 @@
     <string name="connect_result_failed">Не вдалося увійти</string>
     <string name="connect_send_my_accounts">Надіслати мої облікові записи</string>
     <string name="connect_get_accounts">Отримати облікові записи з цього пристрою</string>
+    <string name="settings_storage_choose_folder">Вибрати папку…</string>
+    <string name="settings_storage_move_downloads">Наявні завантаження буде переміщено у вибрану папку. Інші файли не зміняться.</string>
+    <string name="settings_storage_discard_cache">Наявний аудіокеш буде видалено, а не переміщено. Інші файли не зміняться.</string>
+    <string name="settings_storage_changing">Змінення папки зберігання…</string>
+    <string name="settings_storage_changed">Папку зберігання змінено</string>
+    <string name="settings_storage_cleanup_pending">Папку змінено. Деякі старі файли не вдалося видалити; очищення буде повторено, коли вони стануть доступними.</string>
+    <string name="settings_storage_change_failed">Не вдалося змінити папку. Перевірте доступ до папки й вільне місце та повторіть спробу.</string>
 </resources>

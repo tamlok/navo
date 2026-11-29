@@ -80,6 +80,7 @@ class StorageAudioStore(
     private val workContext: CoroutineContext = EmptyCoroutineContext,
     private var maxAudioCacheBytes: Long,
     private val protectedTrackIds: () -> Set<String> = ::emptySet,
+    private val audioLocations: StorageAudioLocations? = null,
 ) : AudioCacheRepository<StorageCachedAudioFile, StorageCachedAudioMetadata>,
     DownloadRepository<StorageDownloadedAudioFile, StorageDownloadedTrack>,
     DownloadReplacementRepository<StorageDownloadedAudioFile> {
@@ -125,8 +126,8 @@ class StorageAudioStore(
             quality_key = qualityKey,
         ).executeAsOneOrNull() ?: return@withContext null
         if (!cachedAudioFileExists(row.file_path)) {
-            queries.deleteCachedAudio(sourceId, trackId.value, qualityKey)
-            return@withContext null
+            queries.deleteCachedAudioAtPath(sourceId, trackId.value, qualityKey, row.file_path)
+            return@withContext cachedAudioFile(sourceId, trackId, quality)
         }
         queries.touchCachedAudio(nowEpochMillis(), sourceId, trackId.value, qualityKey)
         row.toCachedAudioFile()
@@ -141,8 +142,8 @@ class StorageAudioStore(
             remote_track_id = trackId.value,
         ).executeAsOneOrNull() ?: return@withContext null
         if (!cachedAudioFileExists(row.file_path)) {
-            queries.deleteCachedAudio(sourceId, trackId.value, row.quality_key)
-            return@withContext null
+            queries.deleteCachedAudioAtPath(sourceId, trackId.value, row.quality_key, row.file_path)
+            return@withContext cachedAudioFile(sourceId, trackId)
         }
         queries.touchCachedAudio(nowEpochMillis(), sourceId, trackId.value, row.quality_key)
         row.toCachedAudioFile()
@@ -199,8 +200,8 @@ class StorageAudioStore(
             quality_key = qualityKey,
         ).executeAsOneOrNull() ?: return@withContext null
         if (!downloadedAudioFileExists(row.file_path)) {
-            queries.deleteDownloadedAudio(sourceId, trackId.value, qualityKey)
-            return@withContext null
+            queries.deleteDownloadedAudioAtPath(sourceId, trackId.value, qualityKey, row.file_path)
+            return@withContext downloadedAudioFile(sourceId, trackId, quality)
         }
         row.toDownloadedAudioFile()
     }
@@ -214,8 +215,8 @@ class StorageAudioStore(
             remote_track_id = trackId.value,
         ).executeAsOneOrNull() ?: return@withContext null
         if (!downloadedAudioFileExists(row.file_path)) {
-            queries.deleteDownloadedAudio(sourceId, trackId.value, row.quality_key)
-            return@withContext null
+            queries.deleteDownloadedAudioAtPath(sourceId, trackId.value, row.quality_key, row.file_path)
+            return@withContext downloadedAudioFile(sourceId, trackId)
         }
         row.toDownloadedAudioFile()
     }
@@ -272,6 +273,11 @@ class StorageAudioStore(
     suspend fun reconcileInterruptedAudioWrites() = withContext(workContext) {
         if (reconciled) return@withContext
         reconcileMutex.withLock {
+            if (audioLocations != null) {
+                audioLocations.reconcilePendingFiles()
+                reconciled = true
+                return@withLock
+            }
             if (reconciled) return@withLock
             queries.selectPendingAudioFiles().executeAsList().forEach(::settlePendingAudioFile)
             reconciled = true
@@ -320,6 +326,16 @@ class StorageAudioStore(
         storeKind: String,
         write: suspend (recordPendingFile: (String) -> Unit) -> StoredAudioBytes,
         recordRows: (StoredAudioBytes) -> T,
+    ): T = if (audioLocations == null) {
+        writeTrackedAudioInDirectory(storeKind, write, recordRows)
+    } else {
+        audioLocations.withMutation { writeTrackedAudioInDirectory(storeKind, write, recordRows) }
+    }
+
+    private suspend fun <T> writeTrackedAudioInDirectory(
+        storeKind: String,
+        write: suspend (recordPendingFile: (String) -> Unit) -> StoredAudioBytes,
+        recordRows: (StoredAudioBytes) -> T,
     ): T {
         reconcileInterruptedAudioWrites()
         val pendingPaths = mutableListOf<String>()
@@ -329,6 +345,9 @@ class StorageAudioStore(
                 pendingPaths += path
             }
             return recordRows(stored)
+        } catch (collision: app.naviamp.domain.cache.AudioStorageFileCollision) {
+            queries.deletePendingAudioFile(collision.path)
+            throw collision
         } finally {
             pendingPaths.forEach { path ->
                 queries.selectPendingAudioFile(path).executeAsOneOrNull()?.let(::settlePendingAudioFile)
@@ -343,10 +362,15 @@ class StorageAudioStore(
             return
         }
         val download = pending.store_kind == DownloadStoreKind
-        val exists = if (download) downloadedAudioFileExists(path) else cachedAudioFileExists(path)
-        val deleted = !exists || (if (download) deleteKnownDownloadFile(path) else deleteKnownAudioCacheFile(path))
-        // An undeletable file stays journaled and is retried by a later reconciliation.
-        if (deleted) queries.deletePendingAudioFile(path)
+        try {
+            val exists = if (download) downloadedAudioFileExists(path) else cachedAudioFileExists(path)
+            val deleted = !exists || (if (download) deleteKnownDownloadFile(path) else deleteKnownAudioCacheFile(path))
+            if (deleted) queries.deletePendingAudioFile(path)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Permission loss is not absence; retain this exact path without blocking other roots.
+        }
     }
 
     override fun downloadedTracks(sourceId: String): List<StorageDownloadedTrack> =
@@ -361,11 +385,27 @@ class StorageAudioStore(
             )
         }
 
+    /** A captured missing path must never become an instruction to delete a newer downloaded copy. */
+    suspend fun pruneMissingDownloadedAudio(sourceId: String): Int = withContext(workContext) {
+        if (audioLocations == null) pruneMissingDownloadedAudioRows(sourceId)
+        else audioLocations.withDirectoryAccess { pruneMissingDownloadedAudioRows(sourceId) }
+    }
+
+    private fun pruneMissingDownloadedAudioRows(sourceId: String): Int {
+        // Probe the complete snapshot before mutating: permission failures preserve the catalog.
+        val missing = queries.selectDownloadedAudio(sourceId).executeAsList()
+            .filterNot { downloadedAudioFileExists(it.file_path) }
+        missing.forEach { row ->
+            queries.deleteDownloadedAudioAtPath(row.source_id, row.remote_track_id, row.quality_key, row.file_path)
+        }
+        return missing.size
+    }
+
     override fun removeDownloadedAudio(sourceId: String, trackId: TrackId, quality: StreamQuality) {
         val qualityKey = quality.cacheKey()
         queries.selectDownloadedAudioFile(sourceId, trackId.value, qualityKey).executeAsOneOrNull()?.let { row ->
             if (!downloadedAudioFileExists(row.file_path) || deleteKnownDownloadFile(row.file_path)) {
-                queries.deleteDownloadedAudio(sourceId, trackId.value, qualityKey)
+                queries.deleteDownloadedAudioAtPath(sourceId, trackId.value, qualityKey, row.file_path)
             }
         }
     }
@@ -375,7 +415,7 @@ class StorageAudioStore(
             .filter { it.remote_track_id == trackId.value }
             .forEach { row ->
                 if (!downloadedAudioFileExists(row.file_path) || deleteKnownDownloadFile(row.file_path)) {
-                    queries.deleteDownloadedAudio(row.source_id, row.remote_track_id, row.quality_key)
+                    queries.deleteDownloadedAudioAtPath(row.source_id, row.remote_track_id, row.quality_key, row.file_path)
                 }
             }
     }
@@ -396,7 +436,7 @@ class StorageAudioStore(
         plan.candidatesToEvict.forEach { candidate ->
             val path = paths[Triple(candidate.sourceId, candidate.trackId, candidate.qualityKey)] ?: return@forEach
             if (!cachedAudioFileExists(path) || deleteKnownAudioCacheFile(path)) {
-                queries.deleteCachedAudio(candidate.sourceId, candidate.trackId, candidate.qualityKey)
+                queries.deleteCachedAudioAtPath(candidate.sourceId, candidate.trackId, candidate.qualityKey, path)
                 cacheSize -= candidate.sizeBytes
             }
         }

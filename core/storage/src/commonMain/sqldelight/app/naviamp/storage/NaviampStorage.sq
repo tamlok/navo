@@ -2314,3 +2314,41 @@ DELETE FROM pending_audio_file WHERE file_path = ?;
 audioFileReferenceCount:
 SELECT (SELECT COUNT(*) FROM cached_audio WHERE cached_audio.file_path = :filePath) +
   (SELECT COUNT(*) FROM downloaded_audio WHERE downloaded_audio.file_path = :filePath);
+
+-- Device-local authorization and the atomic active-directory commit marker.
+CREATE TABLE audio_storage_directory (
+  kind TEXT NOT NULL,
+  directory TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(kind, directory)
+);
+
+CREATE UNIQUE INDEX audio_storage_active_directory
+ON audio_storage_directory(kind) WHERE active = 1;
+
+insertAudioStorageDirectory:
+INSERT OR IGNORE INTO audio_storage_directory(kind, directory) VALUES (?, ?);
+
+selectAudioStorageDirectories:
+SELECT directory FROM audio_storage_directory WHERE kind = ?;
+
+selectActiveAudioStorageDirectory:
+SELECT directory FROM audio_storage_directory WHERE kind = ? AND active = 1;
+
+deactivateAudioStorageDirectories:
+UPDATE audio_storage_directory SET active = 0 WHERE kind = ?;
+
+activateAudioStorageDirectory:
+UPDATE audio_storage_directory SET active = 1 WHERE kind = ? AND directory = ?;
+
+relocateDownloadedAudio:
+UPDATE downloaded_audio SET file_path = ?
+WHERE source_id = ? AND remote_track_id = ? AND quality_key = ? AND file_path = ?;
+
+deleteDownloadedAudioAtPath:
+DELETE FROM downloaded_audio
+WHERE source_id = ? AND remote_track_id = ? AND quality_key = ? AND file_path = ?;
+
+deleteCachedAudioAtPath:
+DELETE FROM cached_audio
+WHERE source_id = ? AND remote_track_id = ? AND quality_key = ? AND file_path = ?;

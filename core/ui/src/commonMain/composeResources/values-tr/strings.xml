@@ -1377,4 +1377,11 @@
     <string name="connect_result_failed">Oturum açılamadı</string>
     <string name="connect_send_my_accounts">Hesaplarımı gönder</string>
     <string name="connect_get_accounts">Bu cihazdaki hesapları al</string>
+    <string name="settings_storage_choose_folder">Klasör seç…</string>
+    <string name="settings_storage_move_downloads">Mevcut indirmeler seçilen klasöre taşınacak. Diğer dosyalar değiştirilmeyecek.</string>
+    <string name="settings_storage_discard_cache">Mevcut önbellekteki ses dosyaları taşınmayacak, silinecek. Diğer dosyalar değiştirilmeyecek.</string>
+    <string name="settings_storage_changing">Depolama klasörü değiştiriliyor…</string>
+    <string name="settings_storage_changed">Depolama klasörü değiştirildi</string>
+    <string name="settings_storage_cleanup_pending">Klasör değiştirildi. Bazı eski dosyalar silinemedi; erişilebilir olduklarında temizleme yeniden denenecek.</string>
+    <string name="settings_storage_change_failed">Klasör değiştirilemedi. Klasör erişimini ve boş alanı kontrol edip yeniden deneyin.</string>
 </resources>

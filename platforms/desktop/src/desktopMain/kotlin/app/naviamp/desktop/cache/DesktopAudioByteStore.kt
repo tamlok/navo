@@ -63,30 +63,6 @@ class DesktopAudioByteStore(
     }
 }
 
-/** Keeps Core's byte-store identity stable while the user changes a native storage directory. */
-class DesktopMutableAudioByteStore(
-    initialDirectory: Path,
-) : AudioByteStore {
-    @Volatile
-    private var store = DesktopAudioByteStore(initialDirectory)
-
-    fun updateDirectory(directory: Path) {
-        store = DesktopAudioByteStore(directory)
-    }
-
-    override fun audioFilePath(fileName: String): String = store.audioFilePath(fileName)
-
-    override suspend fun writeAudioBytes(
-        temporaryFileName: String,
-        errorMessage: String,
-        writeBytes: suspend (AudioByteWriter) -> String,
-    ): StoredAudioBytes = store.writeAudioBytes(temporaryFileName, errorMessage, writeBytes)
-
-    override fun deleteAudioBytes(filePath: String) {
-        store.deleteAudioBytes(filePath)
-    }
-}
-
 private fun moveAtomicallyWhenSupported(source: Path, target: Path) {
     runCatching {
         Files.move(source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)

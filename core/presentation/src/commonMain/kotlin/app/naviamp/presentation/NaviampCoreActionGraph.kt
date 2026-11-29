@@ -140,6 +140,8 @@ fun createNaviampCoreActions(
             onCacheSettingsChanged = { send(NaviampCoreCommand.Settings.ChangeCache(it)) },
             onDownloadLocationChanged = { send(NaviampCoreCommand.Settings.ChangeDownloadLocation(it)) },
             onAudioCacheLocationChanged = { send(NaviampCoreCommand.Settings.ChangeAudioCacheLocation(it)) },
+            onChooseDownloadFolder = { send(NaviampCoreCommand.Settings.ChooseDownloadFolder) },
+            onChooseAudioCacheFolder = { send(NaviampCoreCommand.Settings.ChooseAudioCacheFolder) },
         ),
         maintenanceActions = NaviampSettingsMaintenanceActions(
             onTestSimilarity = { send(NaviampCoreCommand.Settings.TestSimilarity) },

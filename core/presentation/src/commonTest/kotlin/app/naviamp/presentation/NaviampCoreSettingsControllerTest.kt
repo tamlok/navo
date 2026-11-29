@@ -11,6 +11,12 @@ import app.naviamp.domain.settings.PlaybackSettings
 import app.naviamp.domain.settings.effectiveSonicSimilarityEnabled
 import app.naviamp.domain.settings.normalized
 import app.naviamp.domain.cache.StorageCacheStats
+import app.naviamp.domain.cache.AudioStorageKind
+import app.naviamp.domain.cache.AudioStorageLocations
+import app.naviamp.domain.cache.AudioStorageLocationChange
+import app.naviamp.ui.NaviampStorageLocationStatus
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import app.naviamp.ui.NaviampDownloadedTrackUi
 import app.naviamp.ui.SharedTrackRowUi
 import app.naviamp.ui.NaviampStorageLocationUi
@@ -119,25 +125,70 @@ class NaviampCoreSettingsControllerTest {
     }
 
     @Test
-    fun storageLocationsUpdateTheSameCoreCacheSettingsTransaction() {
-        val fixture = fixture()
+    fun storageLocationsMigrateBeforePublishingTheNewSettings() = runTest {
+        val locations = RecordingLocations()
+        val fixture = fixture(audioLocations = locations)
+        fixture.controller.execute(NaviampCoreCommand.Settings.ChangeDownloadLocation(
+            NaviampStorageLocationUi("downloads", "Downloads", "/media/downloads"),
+        ))
+        fixture.controller.execute(NaviampCoreCommand.Settings.ChangeAudioCacheLocation(
+            NaviampStorageLocationUi("cache", "Cache", "/media/cache"),
+        ))
+        val cache = fixture.store.state.value.shell.cache
+        assertEquals("/media/downloads", cache.settings.customDownloadDirectory)
+        assertEquals("/media/cache", cache.settings.customAudioCacheDirectory)
+        assertEquals(listOf(AudioStorageKind.Downloads, AudioStorageKind.Cache), locations.changed)
+        assertEquals(NaviampStorageLocationStatus.Changed, cache.storageLocationStatus)
+        assertFalse(cache.storageLocationBusy)
+        assertEquals("/media/downloads", cache.downloadLocations.first { it.id == cache.selectedDownloadLocationId }.path)
+        assertEquals("/media/cache", cache.audioCacheLocations.first { it.id == cache.selectedAudioCacheLocationId }.path)
+    }
 
-        fixture.controller.dispatch(
-            NaviampCoreCommand.Settings.ChangeDownloadLocation(
-                NaviampStorageLocationUi("downloads", "Downloads", "/media/downloads"),
-            ),
-        )
-        fixture.controller.dispatch(
-            NaviampCoreCommand.Settings.ChangeAudioCacheLocation(
-                NaviampStorageLocationUi("cache", "Cache", "/media/cache"),
-            ),
-        )
+    @Test
+    fun pickerCancellationAndMigrationFailureLeaveSettingsUnchanged() = runTest {
+        val locations = RecordingLocations()
+        val cancelled = fixture(audioLocations = locations)
+        val before = cancelled.store.state.value.shell.cache.settings
+        cancelled.controller.execute(NaviampCoreCommand.Settings.ChooseDownloadFolder)
+        assertEquals(before, cancelled.store.state.value.shell.cache.settings)
+        assertTrue(locations.changed.isEmpty())
+        assertFalse(cancelled.store.state.value.shell.cache.storageLocationBusy)
+        locations.fail = true
+        val failed = fixture(audioLocations = locations, chooseDirectory = { _, _ -> "/music" })
+        failed.controller.execute(NaviampCoreCommand.Settings.ChooseDownloadFolder)
+        assertEquals(before, failed.store.state.value.shell.cache.settings)
+        assertEquals(NaviampStorageLocationStatus.Failed, failed.store.state.value.shell.cache.storageLocationStatus)
+        assertTrue(failed.savedCache.isEmpty())
+    }
 
-        val settings = fixture.store.state.value.shell.cache.settings
-        assertEquals("/media/downloads", settings.customDownloadDirectory)
-        assertEquals("/media/cache", settings.customAudioCacheDirectory)
-        assertEquals("downloads", fixture.store.state.value.shell.cache.selectedDownloadLocationId)
-        assertEquals("cache", fixture.store.state.value.shell.cache.selectedAudioCacheLocationId)
+    @Test
+    fun folderPickerPublishesBusyStateAndPendingCleanupWithoutSyncingDevicePaths() = runTest {
+        val chosen = CompletableDeferred<String?>()
+        val locations = RecordingLocations().apply { pending = 1 }
+        val fixture = fixture(audioLocations = locations, chooseDirectory = { _, title ->
+            if (title == AudioStorageKind.Cache.name) "/cache-files" else chosen.await()
+        })
+        val operation = launch { fixture.controller.execute(NaviampCoreCommand.Settings.ChooseDownloadFolder) }
+        advanceUntilIdle()
+        assertTrue(fixture.store.state.value.shell.cache.storageLocationBusy)
+        assertTrue(fixture.savedCache.isEmpty())
+        chosen.complete("/music")
+        operation.join()
+        assertEquals("/music", fixture.store.state.value.shell.cache.settings.customDownloadDirectory)
+        assertEquals("/music", fixture.savedCache.last().customDownloadDirectory)
+        val downloads = fixture.store.state.value.shell.cache
+        assertEquals("/music", downloads.downloadLocations.first { it.id == downloads.selectedDownloadLocationId }.path)
+        assertEquals(NaviampStorageLocationStatus.CleanupPending, fixture.store.state.value.shell.cache.storageLocationStatus)
+        assertFalse(fixture.store.state.value.shell.cache.storageLocationBusy)
+        fixture.controller.execute(NaviampCoreCommand.Settings.ChooseAudioCacheFolder)
+        val cache = fixture.store.state.value.shell.cache
+        assertEquals("/cache-files", cache.settings.customAudioCacheDirectory)
+        assertEquals("/cache-files", fixture.savedCache.last().customAudioCacheDirectory)
+        assertEquals("/cache-files", cache.audioCacheLocations.first { it.id == cache.selectedAudioCacheLocationId }.path)
+        assertEquals("/music", cache.settings.customDownloadDirectory)
+        assertTrue(fixture.localChanges.isEmpty())
+        fixture.controller.dispatch(NaviampCoreCommand.Settings.ChangeCache(CacheSettings(customDownloadDirectory = "/stale", maxDownloadBytes = 42)))
+        assertEquals("/music", fixture.savedCache.last().customDownloadDirectory)
     }
 
     @Test
@@ -230,6 +281,8 @@ class NaviampCoreSettingsControllerTest {
         },
         refreshLibrary: suspend () -> Unit = {},
         onDatabaseReset: suspend () -> Unit = {},
+        audioLocations: AudioStorageLocations? = null,
+        chooseDirectory: suspend (String?, String) -> String? = { _, _ -> null },
     ): SettingsFixture {
         val store = NaviampCoreStateStore()
         val savedInterface = mutableListOf<InterfaceSettings>()
@@ -254,6 +307,9 @@ class NaviampCoreSettingsControllerTest {
                     settings.normalized().also(savedCache::add)
                 },
                 maintenancePort = NaviampCoreMaintenancePort(maintenance),
+                audioStorageLocations = audioLocations,
+                chooseStorageDirectory = chooseDirectory,
+                loadStorageFolderTitle = { it.name },
                 refreshLibrary = refreshLibrary,
                 onDatabaseReset = onDatabaseReset,
                 onLocalSettingsChanged = { localChanges += Unit },
@@ -274,3 +330,18 @@ private data class SettingsFixture(
     val controller: NaviampCoreSettingsController,
     val localChanges: List<Unit>,
 )
+
+private class RecordingLocations : AudioStorageLocations {
+    private val directories = mutableMapOf(AudioStorageKind.Downloads to "/downloads", AudioStorageKind.Cache to "/cache")
+    val changed = mutableListOf<AudioStorageKind>()
+    var fail = false
+    var pending = 0
+    override fun currentDirectory(kind: AudioStorageKind) = directories.getValue(kind)
+    override suspend fun changeDirectory(kind: AudioStorageKind, path: String, useSubfolder: Boolean): AudioStorageLocationChange {
+        check(!fail) { "Permission lost" }
+        val destination = if (useSubfolder) "$path/${kind.folderName}" else path
+        directories[kind] = destination
+        changed += kind
+        return AudioStorageLocationChange(destination, pending)
+    }
+}

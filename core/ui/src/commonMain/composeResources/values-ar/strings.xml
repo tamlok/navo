@@ -1397,4 +1397,11 @@
     <string name="connect_result_failed">تعذّر تسجيل الدخول</string>
     <string name="connect_send_my_accounts">إرسال حساباتي</string>
     <string name="connect_get_accounts">جلب الحسابات من هذا الجهاز</string>
+    <string name="settings_storage_choose_folder">اختيار مجلد…</string>
+    <string name="settings_storage_move_downloads">ستُنقل التنزيلات الحالية إلى المجلد المحدد. لن تتغير الملفات الأخرى.</string>
+    <string name="settings_storage_discard_cache">سيُحذف الصوت المخزن مؤقتًا بدلًا من نقله. لن تتغير الملفات الأخرى.</string>
+    <string name="settings_storage_changing">جارٍ تغيير مجلد التخزين…</string>
+    <string name="settings_storage_changed">تم تغيير مجلد التخزين</string>
+    <string name="settings_storage_cleanup_pending">تم تغيير المجلد. تعذّر حذف بعض الملفات القديمة؛ ستُعاد محاولة التنظيف عند توفرها.</string>
+    <string name="settings_storage_change_failed">تعذّر تغيير المجلد. تحقق من صلاحية الوصول والمساحة المتاحة، ثم حاول مجددًا.</string>
 </resources>

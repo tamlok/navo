@@ -225,6 +225,7 @@ class NaviampStoredApplication(
                 qualityLabel = stored.qualityKey,
             )
         },
+        pruneMissingDownloads = audioStore::pruneMissingDownloadedAudio,
         isStoredDownloadAvailable = { stored ->
             downloadDirectory.exists(stored.filePath)
         },

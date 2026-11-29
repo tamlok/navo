@@ -2052,4 +2052,11 @@
     <string name="connect_result_failed">无法登录</string>
     <string name="connect_send_my_accounts">发送我的账户</string>
     <string name="connect_get_accounts">从此设备获取账户</string>
+    <string name="settings_storage_choose_folder">选择文件夹…</string>
+    <string name="settings_storage_move_downloads">现有下载将移至所选文件夹。其他文件不会更改。</string>
+    <string name="settings_storage_discard_cache">现有音频缓存将被删除，而不是移动。其他文件不会更改。</string>
+    <string name="settings_storage_changing">正在更改存储文件夹…</string>
+    <string name="settings_storage_changed">存储文件夹已更改</string>
+    <string name="settings_storage_cleanup_pending">文件夹已更改。部分旧文件无法删除，将在可用时重试清理。</string>
+    <string name="settings_storage_change_failed">无法更改文件夹。请检查访问权限和剩余空间，然后重试。</string>
 </resources>

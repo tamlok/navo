@@ -2072,4 +2072,11 @@ Atalho: %2$s</string>
     <string name="connect_result_failed">Não foi possível entrar</string>
     <string name="connect_send_my_accounts">Enviar minhas contas</string>
     <string name="connect_get_accounts">Obter contas deste dispositivo</string>
+    <string name="settings_storage_choose_folder">Escolher pasta…</string>
+    <string name="settings_storage_move_downloads">Os downloads existentes serão movidos para a pasta selecionada. Outros arquivos não serão alterados.</string>
+    <string name="settings_storage_discard_cache">O áudio em cache será excluído, não movido. Outros arquivos não serão alterados.</string>
+    <string name="settings_storage_changing">Alterando pasta de armazenamento…</string>
+    <string name="settings_storage_changed">Pasta de armazenamento alterada</string>
+    <string name="settings_storage_cleanup_pending">Pasta alterada. Alguns arquivos antigos não puderam ser excluídos; a limpeza será tentada novamente quando estiverem disponíveis.</string>
+    <string name="settings_storage_change_failed">Não foi possível alterar a pasta. Verifique o acesso e o espaço livre e tente novamente.</string>
 </resources>

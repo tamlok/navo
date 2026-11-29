@@ -28,6 +28,7 @@ import app.naviamp.domain.app.NaviampDefaultDesktopDeviceName
 import app.naviamp.domain.cache.CachedLyricsSidecarRepository
 import app.naviamp.domain.cache.LyricsSidecarCacheService
 import app.naviamp.domain.cache.SidecarStatusService
+import app.naviamp.domain.cache.withAudioStorageLocations
 import app.naviamp.domain.home.HomeDate
 import app.naviamp.domain.lyrics.naviampOnlineLyricsProviders
 import app.naviamp.domain.network.KtorSharedHttpClient
@@ -142,6 +143,7 @@ internal class DesktopComposition private constructor(
                     dataDirectory.resolve("storage.db-shm"),
                 ),
             )
+            cacheSettings = cacheSettings.withAudioStorageLocations(storage.audioLocations)
             val sessions = desktopCoreProviderSessionPort(
                 storage = storage.mediaSources,
                 cacheMaintenanceRepository = storage.maintenance,
@@ -230,7 +232,8 @@ internal class DesktopComposition private constructor(
                         qualityLabel = stored.qualityKey,
                     )
                 },
-                isStoredDownloadAvailable = { stored -> Files.isRegularFile(Path.of(stored.filePath)) },
+                isStoredDownloadAvailable = { stored -> storage.audioLocations.exists(stored.filePath) },
+                pruneMissingDownloads = storage.audioStore::pruneMissingDownloadedAudio,
                 storageStats = {
                     storage.maintenance.stats().let { stats ->
                         NaviampCoreDownloadStorageSnapshot(
@@ -247,16 +250,16 @@ internal class DesktopComposition private constructor(
             ).copy(desktopShortcutPlatform = desktopShortcutPlatform())
             val settingsSyncPort = DesktopCoreSettingsSyncPort(settingsValues)
             val downloadLocation = NaviampStorageLocationUi(
-                id = "active-download-directory",
+                id = "app-download-directory",
                 label = "",
-                kind = if (cacheSettings.customDownloadDirectory == null) NaviampStorageLocationKind.AppStorage else NaviampStorageLocationKind.Custom,
-                path = downloadDirectory.toAbsolutePath().toString(),
+                kind = NaviampStorageLocationKind.AppStorage,
+                path = dataDirectory.resolve("downloads").toAbsolutePath().normalize().toString(),
             )
             val audioCacheLocation = NaviampStorageLocationUi(
-                id = "active-audio-cache-directory",
+                id = "app-audio-cache-directory",
                 label = "",
-                kind = if (cacheSettings.customAudioCacheDirectory == null) NaviampStorageLocationKind.AppStorage else NaviampStorageLocationKind.Custom,
-                path = audioCacheDirectory.toAbsolutePath().toString(),
+                kind = NaviampStorageLocationKind.AppStorage,
+                path = dataDirectory.resolve("audio-cache").toAbsolutePath().normalize().toString(),
             )
             val catalog = naviampCoreStoredServiceCatalog(
                 providerSessions = sessions,
@@ -265,6 +268,7 @@ internal class DesktopComposition private constructor(
                 downloads = downloads,
                 playbackEngine = engine,
                 settingsSyncPort = settingsSyncPort,
+                audioStorageLocations = storage.audioLocations,
                 certificateFiles = app.naviamp.desktop.settings.DesktopCoreCertificateFilePort(dataDirectory.resolve("certificates")),
                 settings = settingsCatalog.storedSettings.withStorageBackedSettings(
                     radioDjPresetRepository = storage.radioDjPresets,

@@ -1372,4 +1372,11 @@
     <string name="connect_result_failed">로그인할 수 없음</string>
     <string name="connect_send_my_accounts">내 계정 보내기</string>
     <string name="connect_get_accounts">이 기기에서 계정 가져오기</string>
+    <string name="settings_storage_choose_folder">폴더 선택…</string>
+    <string name="settings_storage_move_downloads">기존 다운로드를 선택한 폴더로 이동합니다. 다른 파일은 변경하지 않습니다.</string>
+    <string name="settings_storage_discard_cache">기존 오디오 캐시는 이동하지 않고 삭제합니다. 다른 파일은 변경하지 않습니다.</string>
+    <string name="settings_storage_changing">저장 폴더 변경 중…</string>
+    <string name="settings_storage_changed">저장 폴더 변경됨</string>
+    <string name="settings_storage_cleanup_pending">폴더를 변경했습니다. 일부 이전 파일을 삭제하지 못했습니다. 사용할 수 있게 되면 정리를 다시 시도합니다.</string>
+    <string name="settings_storage_change_failed">폴더를 변경할 수 없습니다. 폴더 접근 권한과 여유 공간을 확인한 후 다시 시도하세요.</string>
 </resources>

@@ -2062,4 +2062,11 @@
     <string name="connect_result_failed">Anmeldung nicht möglich</string>
     <string name="connect_send_my_accounts">Meine Konten senden</string>
     <string name="connect_get_accounts">Konten von diesem Gerät abrufen</string>
+    <string name="settings_storage_choose_folder">Ordner auswählen…</string>
+    <string name="settings_storage_move_downloads">Vorhandene Downloads werden in den ausgewählten Ordner verschoben. Andere Dateien bleiben unverändert.</string>
+    <string name="settings_storage_discard_cache">Vorhandene zwischengespeicherte Audiodateien werden gelöscht, nicht verschoben. Andere Dateien bleiben unverändert.</string>
+    <string name="settings_storage_changing">Speicherordner wird geändert…</string>
+    <string name="settings_storage_changed">Speicherordner geändert</string>
+    <string name="settings_storage_cleanup_pending">Ordner geändert. Einige alte Dateien konnten nicht gelöscht werden; die Bereinigung wird bei Verfügbarkeit erneut versucht.</string>
+    <string name="settings_storage_change_failed">Ordner konnte nicht geändert werden. Prüfe den Ordnerzugriff und freien Speicherplatz und versuche es erneut.</string>
 </resources>

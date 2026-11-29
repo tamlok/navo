@@ -26,6 +26,7 @@ import app.naviamp.domain.playback.PlaybackProfileRepository
 import app.naviamp.domain.radio.RadioDjPresetRepository
 import app.naviamp.domain.source.SavedMediaSource
 import app.naviamp.domain.waveform.AudioWaveform
+import app.naviamp.storage.StorageAudioLocations
 import app.naviamp.storage.StorageCachedAudioFile
 import app.naviamp.storage.StorageCachedAudioMetadata
 import app.naviamp.storage.StorageDownloadedAudioFile
@@ -34,7 +35,13 @@ import app.naviamp.storage.StoragePlaybackHistoryItem
 
 class AndroidStorageDependencies(
     context: Context,
-    private val storage: AndroidStorage = AndroidStorage(context),
+    initialDownloadDirectory: String? = null,
+    initialAudioCacheDirectory: String? = null,
+    private val storage: AndroidStorage = AndroidStorage(
+        context,
+        initialDownloadDirectory = initialDownloadDirectory,
+        initialAudioCacheDirectory = initialAudioCacheDirectory,
+    ),
 ) : ImageCacheRepository by storage,
     ProviderResponseCacheRepository by storage,
     AudioCacheRepository<StorageCachedAudioFile, StorageCachedAudioMetadata> by storage,
@@ -69,10 +76,8 @@ class AndroidStorageDependencies(
     override fun mediaSource(sourceId: String): SavedMediaSource? =
         storage.mediaSource(sourceId)
 
-    fun updateDownloadDirectory(directory: java.io.File) = storage.updateDownloadDirectory(directory)
-    fun updateAudioCacheDirectory(directory: java.io.File) = storage.updateAudioCacheDirectory(directory)
-    val downloadDirectory: java.io.File get() = storage.downloadDirectory
-    val audioCacheDirectory: java.io.File get() = storage.audioCacheDirectory
+    val audioLocations: StorageAudioLocations get() = storage.audioLocations
+    suspend fun pruneMissingDownloadedAudio(sourceId: String): Int = storage.pruneMissingDownloadedAudio(sourceId)
 
     override fun close() {
         storage.close()

@@ -425,6 +425,7 @@ class NaviampCore private constructor(
                     ?: mediaRegistry.tracks().firstOrNull { !it.isInternetRadioTrack() }
                     ?: provider.tracks(limit = 1).firstOrNull { !it.isInternetRadioTrack() }
             }
+            lateinit var downloads: NaviampCoreDownloadsController
             val settings = NaviampCoreSettingsController(
                 stateStore,
                 services.settings.interfaceSettings,
@@ -433,6 +434,9 @@ class NaviampCore private constructor(
                 services.settings.maintenance,
                 refreshLibrary = catalog::refreshLocalLibraryIndex,
                 testSimilarity = similarity::test,
+                audioStorageLocations = services.settings.audioStorageLocations,
+                chooseStorageDirectory = services.settings.sync.port::chooseDirectory,
+                onStorageLocationChanged = { downloads.execute(NaviampCoreCommand.Downloads.Refresh) },
                 onDatabaseReset = { completeDatabaseReset() },
                 onLocalSettingsChanged = { notifyLocalSettingsChanged() },
                 onInterfaceSettingsChanged = { interfaceSettings ->
@@ -518,7 +522,7 @@ class NaviampCore private constructor(
                 beforePlayback = { generatedStations.stop() },
                 undo = queueUndo,
             )
-            val downloads = NaviampCoreDownloadsController(
+            downloads = NaviampCoreDownloadsController(
                 scope,
                 stateStore,
                 providerSource,

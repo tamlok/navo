@@ -25,6 +25,7 @@ fun <DownloadedFile, StoredDownload> repositoryNaviampCoreDownloadServices(
     artworkCacheRepository: ImageCacheRepository? = null,
     toCoreDownload: (StoredDownload) -> NaviampCoreDownloadedTrack,
     isStoredDownloadAvailable: (StoredDownload) -> Boolean,
+    pruneMissingDownloads: suspend (String) -> Int,
     storageStats: () -> NaviampCoreDownloadStorageSnapshot = { NaviampCoreDownloadStorageSnapshot() },
     network: NaviampCoreMobileNetworkPort = NaviampCoreMobileNetworkPort { false },
 ): NaviampCoreDownloadServices {
@@ -39,13 +40,7 @@ fun <DownloadedFile, StoredDownload> repositoryNaviampCoreDownloadServices(
             downloadRepository.downloadedTracks(sourceId).filter(isStoredDownloadAvailable).map(toCoreDownload)
                 .filter { it.sizeBytes > 0L }
 
-        override suspend fun pruneMissing(sourceId: String): Int {
-            val missing = downloadRepository.downloadedTracks(sourceId).filterNot(isStoredDownloadAvailable)
-            missing.forEach { stored ->
-                downloadRepository.removeDownloadedAudio(sourceId, toCoreDownload(stored).track.id)
-            }
-            return missing.size
-        }
+        override suspend fun pruneMissing(sourceId: String): Int = pruneMissingDownloads(sourceId)
 
         override suspend fun remove(sourceId: String, track: Track) {
             downloadRepository.removeDownloadedAudio(sourceId, track.id)

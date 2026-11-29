@@ -10,7 +10,7 @@ class StorageMaintenanceStore(
     fun clearCacheData(deleteKnownAudioFile: (String) -> Boolean) {
         queries.selectAllCachedAudio().executeAsList().forEach { row ->
             if (deleteKnownAudioFile(row.file_path)) {
-                queries.deleteCachedAudio(row.source_id, row.remote_track_id, row.quality_key)
+                queries.deleteCachedAudioAtPath(row.source_id, row.remote_track_id, row.quality_key, row.file_path)
             }
         }
         clearNonFileCacheDataRows()
@@ -19,7 +19,7 @@ class StorageMaintenanceStore(
     fun clearDownloadData(deleteKnownDownloadFile: (String) -> Boolean) {
         queries.selectAllDownloadedAudio().executeAsList().forEach { row ->
             if (deleteKnownDownloadFile(row.file_path)) {
-                queries.deleteDownloadedAudio(row.source_id, row.remote_track_id, row.quality_key)
+                queries.deleteDownloadedAudioAtPath(row.source_id, row.remote_track_id, row.quality_key, row.file_path)
             }
         }
         val snapshots = StorageKeepDownloadedStore(queries) { 0L }

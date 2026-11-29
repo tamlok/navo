@@ -111,6 +111,7 @@ data class NaviampCoreSettingsServices(
     val cacheSettings: NaviampCoreCacheSettingsPort,
     val maintenance: NaviampCoreMaintenancePort,
     val sync: NaviampCoreSettingsSyncServices,
+    val audioStorageLocations: app.naviamp.domain.cache.AudioStorageLocations? = null,
 )
 
 /** Live-radio playback and recent-station persistence effects. */

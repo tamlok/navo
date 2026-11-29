@@ -1,127 +1,23 @@
 package app.naviamp.android
 
-import app.naviamp.domain.cache.AudioByteStore
 import app.naviamp.domain.cache.AudioByteStoreService
-import app.naviamp.domain.cache.AudioByteWriter
-import app.naviamp.domain.cache.StoredAudioBytes
-import app.naviamp.domain.cache.isNaviampOwnedAudioFileName
+import app.naviamp.domain.cache.AudioStorageKind
 import app.naviamp.domain.network.SharedHttpClient
-import java.io.File
+import app.naviamp.storage.StorageAudioLocations
+import java.util.UUID
 
 internal class AndroidAudioFileServices(
-    initialAudioCacheDirectory: File,
-    initialDownloadDirectory: File,
+    locations: StorageAudioLocations,
     httpClient: SharedHttpClient,
 ) {
-    var audioCacheDirectory: File = initialAudioCacheDirectory
-        private set
-    var downloadDirectory: File = initialDownloadDirectory
-        private set
-
-    private val audioCacheByteStore = AndroidMutableAudioByteStore(audioCacheDirectory)
-    private val downloadAudioByteStore = AndroidMutableAudioByteStore(downloadDirectory)
-
     val audioCacheByteStoreService = AudioByteStoreService(
-        store = audioCacheByteStore,
+        store = locations.byteStore(AudioStorageKind.Cache),
         httpClient = httpClient,
+        uniqueSuffix = { UUID.randomUUID().toString().replace("-", "") },
     )
     val downloadAudioByteStoreService = AudioByteStoreService(
-        store = downloadAudioByteStore,
+        store = locations.byteStore(AudioStorageKind.Downloads),
         httpClient = httpClient,
+        uniqueSuffix = { UUID.randomUUID().toString().replace("-", "") },
     )
-
-    fun updateDownloadDirectory(directory: File) {
-        directory.mkdirs()
-        downloadDirectory = directory
-        downloadAudioByteStore.updateDirectory(directory)
-    }
-
-    fun updateAudioCacheDirectory(directory: File) {
-        directory.mkdirs()
-        audioCacheDirectory = directory
-        audioCacheByteStore.updateDirectory(directory)
-    }
-
-    fun deleteKnownAudioCacheFile(filePath: String): Boolean = deleteKnownRegularFile(audioCacheDirectory, filePath)
-
-    fun deleteKnownDownloadFile(filePath: String): Boolean = deleteKnownRegularFile(downloadDirectory, filePath)
-
-    private fun deleteKnownRegularFile(directory: File, filePath: String): Boolean {
-        return runCatching {
-            val root = directory.canonicalFile
-            val file = File(filePath).canonicalFile
-            if (file.parentFile != root || !isNaviampOwnedAudioFileName(file.name)) return@runCatching false
-            if (!file.exists()) return@runCatching true
-            file.isFile && file.delete()
-        }.getOrDefault(false)
-    }
-}
-
-internal class AndroidAudioByteStore(
-    private val directory: File,
-) : AudioByteStore {
-    override fun audioFilePath(fileName: String): String = File(directory, fileName).absolutePath
-
-    override suspend fun writeAudioBytes(
-        temporaryFileName: String,
-        errorMessage: String,
-        writeBytes: suspend (AudioByteWriter) -> String,
-    ): StoredAudioBytes {
-        directory.mkdirs()
-        val temp = File(directory, temporaryFileName)
-        return try {
-            val fileName = temp.outputStream().use { output ->
-                val writer = AudioByteWriter { bytes, count -> output.write(bytes, 0, count) }
-                writeBytes(writer).also {
-                    output.flush()
-                    output.fd.sync()
-                }
-            }
-            val target = File(directory, fileName)
-            require(target.parentFile == temp.parentFile) { errorMessage }
-            moveAudioFile(temp, target)
-            StoredAudioBytes(
-                filePath = target.absolutePath,
-                sizeBytes = target.length(),
-            )
-        } catch (exception: Exception) {
-            temp.delete()
-            throw exception
-        }
-    }
-
-    override fun deleteAudioBytes(filePath: String) {
-        runCatching {
-            val root = directory.canonicalFile
-            File(filePath).canonicalFile.takeIf { file ->
-                file.parentFile == root && isNaviampOwnedAudioFileName(file.name) && file.isFile
-            }?.delete()
-        }
-    }
-}
-
-internal class AndroidMutableAudioByteStore(initialDirectory: File) : AudioByteStore {
-    @Volatile
-    private var store = AndroidAudioByteStore(initialDirectory)
-
-    fun updateDirectory(directory: File) {
-        store = AndroidAudioByteStore(directory)
-    }
-
-    override fun audioFilePath(fileName: String): String = store.audioFilePath(fileName)
-
-    override suspend fun writeAudioBytes(
-        temporaryFileName: String,
-        errorMessage: String,
-        writeBytes: suspend (AudioByteWriter) -> String,
-    ): StoredAudioBytes = store.writeAudioBytes(temporaryFileName, errorMessage, writeBytes)
-
-    override fun deleteAudioBytes(filePath: String) = store.deleteAudioBytes(filePath)
-}
-
-private fun moveAudioFile(temp: File, target: File) {
-    if (!temp.renameTo(target)) {
-        temp.copyTo(target, overwrite = true)
-        temp.delete()
-    }
 }

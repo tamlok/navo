@@ -1372,4 +1372,11 @@
     <string name="connect_result_failed">サインインできませんでした</string>
     <string name="connect_send_my_accounts">自分のアカウントを送信</string>
     <string name="connect_get_accounts">このデバイスからアカウントを取得</string>
+    <string name="settings_storage_choose_folder">フォルダーを選択…</string>
+    <string name="settings_storage_move_downloads">既存のダウンロードを選択したフォルダーに移動します。他のファイルは変更しません。</string>
+    <string name="settings_storage_discard_cache">既存の音声キャッシュは移動せず削除します。他のファイルは変更しません。</string>
+    <string name="settings_storage_changing">保存フォルダーを変更中…</string>
+    <string name="settings_storage_changed">保存フォルダーを変更しました</string>
+    <string name="settings_storage_cleanup_pending">フォルダーを変更しました。一部の古いファイルは削除できませんでした。利用可能になったら再試行します。</string>
+    <string name="settings_storage_change_failed">フォルダーを変更できませんでした。アクセス権と空き容量を確認して、もう一度お試しください。</string>
 </resources>

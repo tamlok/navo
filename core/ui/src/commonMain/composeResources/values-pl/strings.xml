@@ -1480,4 +1480,11 @@
     <string name="connect_result_failed">Nie udało się zalogować</string>
     <string name="connect_send_my_accounts">Wyślij moje konta</string>
     <string name="connect_get_accounts">Pobierz konta z tego urządzenia</string>
+    <string name="settings_storage_choose_folder">Wybierz folder…</string>
+    <string name="settings_storage_move_downloads">Istniejące pobrania zostaną przeniesione do wybranego folderu. Inne pliki nie zostaną zmienione.</string>
+    <string name="settings_storage_discard_cache">Istniejące pliki audio w pamięci podręcznej zostaną usunięte, a nie przeniesione. Inne pliki nie zostaną zmienione.</string>
+    <string name="settings_storage_changing">Zmienianie folderu przechowywania…</string>
+    <string name="settings_storage_changed">Zmieniono folder przechowywania</string>
+    <string name="settings_storage_cleanup_pending">Zmieniono folder. Nie udało się usunąć niektórych starych plików; czyszczenie zostanie ponowione, gdy będą dostępne.</string>
+    <string name="settings_storage_change_failed">Nie udało się zmienić folderu. Sprawdź dostęp do folderu i wolne miejsce, a następnie spróbuj ponownie.</string>
 </resources>

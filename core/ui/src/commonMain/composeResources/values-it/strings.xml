@@ -1382,4 +1382,11 @@
     <string name="connect_result_failed">Accesso non riuscito</string>
     <string name="connect_send_my_accounts">Invia i miei account</string>
     <string name="connect_get_accounts">Ottieni gli account da questo dispositivo</string>
+    <string name="settings_storage_choose_folder">Scegli cartella…</string>
+    <string name="settings_storage_move_downloads">I download esistenti verranno spostati nella cartella selezionata. Gli altri file non verranno modificati.</string>
+    <string name="settings_storage_discard_cache">L’audio nella cache verrà eliminato, non spostato. Gli altri file non verranno modificati.</string>
+    <string name="settings_storage_changing">Modifica della cartella di archiviazione…</string>
+    <string name="settings_storage_changed">Cartella di archiviazione modificata</string>
+    <string name="settings_storage_cleanup_pending">Cartella modificata. Alcuni vecchi file non sono stati eliminati; la pulizia verrà ritentata quando saranno disponibili.</string>
+    <string name="settings_storage_change_failed">Impossibile cambiare cartella. Verifica l’accesso e lo spazio libero, quindi riprova.</string>
 </resources>
