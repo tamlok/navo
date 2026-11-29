@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -32,6 +33,10 @@ import com.google.android.gms.cast.framework.CastButtonFactory
 import app.naviamp.presentation.NaviampCoreApp
 import app.naviamp.presentation.NaviampCoreCommand
 import app.naviamp.presentation.systemBackCommand
+import app.naviamp.presentation.NaviampMediaInputCommand
+import app.naviamp.presentation.NaviampMediaInputDiagnosticsDialog
+import app.naviamp.presentation.NaviampMediaInputSource
+import app.naviamp.ui.NaviampStatsForNerdsDialog
 import app.naviamp.ui.LocalNaviampSystemBackDispatcher
 import app.naviamp.ui.NaviampApplicationSurface
 import app.naviamp.ui.NaviampAndroidRasterHost
@@ -45,6 +50,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AndroidNaviampMediaInputDiagnostics.record(this, NaviampMediaInputSource.Activity, NaviampMediaInputCommand.Create)
         // A recreated activity still carries its launch intent; its Connect link was already used.
         handleIntent(intent, acceptConnectLink = savedInstanceState == null)
         // Startup fallback only; shared Core supplies effective icon contrast after composition.
@@ -54,6 +60,7 @@ class MainActivity : FragmentActivity() {
         )
         setContent {
             rememberAndroidCoreUriPickers()
+            val mediaInputExports = if (BuildConfig.MEDIA_INPUT_DIAGNOSTICS) rememberAndroidMediaInputDiagnosticsExporter() else null
             val runtime = rememberAndroidNaviampRuntime()
             val coreState by runtime.core.state.collectAsState()
             val systemBackDispatcher = remember { NaviampSystemBackDispatcher() }
@@ -101,6 +108,14 @@ class MainActivity : FragmentActivity() {
                                 )
                             },
                             qrScanner = remember { AndroidNaviampQrScanner(this@MainActivity) },
+                            statsForNerdsPresenter = { diagnostics, close ->
+                                val log = AndroidNaviampMediaInputDiagnostics.log
+                                if (log != null && mediaInputExports != null) {
+                                    NaviampMediaInputDiagnosticsDialog(log, mediaInputExports, close)
+                                } else {
+                                    NaviampStatsForNerdsDialog(diagnostics.value, close)
+                                }
+                            },
                         )
                         if (runtime.core.castAvailable) {
                             AndroidView(
@@ -117,6 +132,11 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        AndroidNaviampMediaInputDiagnostics.key(this, NaviampMediaInputSource.Activity, event)
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onNewIntent(intent: Intent) {

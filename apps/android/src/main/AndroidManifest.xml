@@ -75,7 +75,7 @@
             </intent-filter>
         </service>
         <receiver
-            android:name="androidx.media.session.MediaButtonReceiver"
+            android:name=".AndroidNaviampMediaButtonReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MEDIA_BUTTON" />

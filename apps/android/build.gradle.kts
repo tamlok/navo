@@ -15,6 +15,8 @@ val signDebugWithReleaseKey = providers.gradleProperty("naviamp.android.signDebu
     .map(String::toBoolean)
     .orElse(false)
 val connectDebugHost = providers.gradleProperty("naviamp.connect.debugHost").orElse("")
+val mediaInputDiagnostics = providers.gradleProperty("naviamp.android.mediaInputDiagnostics")
+    .map(String::toBoolean).orElse(false)
 val hasAndroidReleaseSigning = listOf(
     androidReleaseKeystore,
     androidReleaseKeystorePassword,
@@ -42,6 +44,7 @@ android {
         resValue("string", "app_name", naviampApplicationName)
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "NAVIAMP_CONNECT_DEBUG_HOST", "\"\"")
+        buildConfigField("boolean", "MEDIA_INPUT_DIAGNOSTICS", mediaInputDiagnostics.get().toString())
         externalNativeBuild {
             cmake { arguments += "-DANDROID_STL=c++_shared" }
         }

@@ -22,6 +22,9 @@ import androidx.compose.ui.unit.sp
 import app.naviamp.ui.generated.resources.Res
 import app.naviamp.ui.generated.resources.common_close
 import app.naviamp.ui.generated.resources.diagnostics_empty
+import app.naviamp.ui.generated.resources.common_save
+import app.naviamp.ui.generated.resources.diagnostics_error
+import app.naviamp.ui.generated.resources.discovery_request_saved
 import app.naviamp.ui.generated.resources.tv_stats_for_nerds
 import org.jetbrains.compose.resources.stringResource
 
@@ -30,13 +33,26 @@ import org.jetbrains.compose.resources.stringResource
 fun NaviampStatsForNerdsDialog(
     diagnostics: NaviampDiagnosticsUi,
     onDismissRequest: () -> Unit,
+    onSave: (() -> Unit)? = null,
+    saving: Boolean = false,
+    saveResult: Boolean? = null,
 ) {
     NaviampPopupPresence()
     NaviampAlertDialog(
         onDismissRequest = onDismissRequest,
         title = { Text(stringResource(Res.string.tv_stats_for_nerds)) },
         text = {
-            NaviampStatsForNerdsContent(diagnostics)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                saveResult?.let { saved ->
+                    Text(stringResource(if (saved) Res.string.discovery_request_saved else Res.string.diagnostics_error))
+                }
+                NaviampStatsForNerdsContent(diagnostics)
+            }
+        },
+        dismissButton = {
+            onSave?.let { save ->
+                NaviampTextButton(onClick = save, enabled = !saving) { Text(stringResource(Res.string.common_save)) }
+            }
         },
         confirmButton = {
             NaviampTextButton(onClick = onDismissRequest) { Text(stringResource(Res.string.common_close)) }

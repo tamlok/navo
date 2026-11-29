@@ -4,6 +4,10 @@ Release changes are grouped into user-facing Features, Bug Fixes, and deployment
 
 ## Unreleased
 
+### Diagnostics
+
+- Added an opt-in Android test build that exports privacy-limited media-button and playback-session traces for investigating car head-unit controls without ADB. This is diagnostic tooling, not a steering-wheel compatibility fix.
+
 ## v2.1.0
 
 Navo 2.1.0 lets you choose where downloaded music and audio cache are stored on Windows and Android, with automatic download migration and cache cleanup.

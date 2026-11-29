@@ -54,7 +54,7 @@ or tablet emulator can run the latter, but cannot verify a vehicle's AAOS cluste
 
 Navo advertises Android's `APP_MUSIC` category so standard music-app selectors can open it.
 Hardware media keys use the existing active media session and shared Core playback commands.
-The manifest-registered `MediaButtonReceiver` forwards explicitly delivered media-button events
+The manifest-registered `AndroidNaviampMediaButtonReceiver` delegates to AndroidX and forwards explicitly delivered media-button events
 through the existing media-browser service; service-delivered `ACTION_MEDIA_BUTTON` intents also
 dispatch through the same session callbacks. The receiver does not require a separate service
 `MEDIA_BUTTON` filter or a new foreground-service startup path.
@@ -67,6 +67,40 @@ playback resumption after the app has been stopped.
 
 `AndroidExternalPlaybackPublicationInstrumentedTest` covers launching via `APP_MUSIC`;
 the opt-in `AndroidTvPlaybackAcceptanceInstrumentedTest` covers background media-button delivery.
+
+### APK-only media-input diagnostics
+
+For head units without ADB access, build an opt-in diagnostic APK:
+
+```powershell
+./gradlew.bat :apps:android:assembleDebug "-Pnaviamp.android.mediaInputDiagnostics=true" "-Pkotlin.native.enableKlibsCrossCompilation=false"
+```
+
+Install `apps/android/build/outputs/apk/debug/android-debug.apk` as **Navo v2 Test**
+(`cn.com.letalk.navo.v2test`). It does not update or inherit settings from the release app;
+connect the test app to the same music source. Do not uninstall the release or erase its data.
+The diagnostic flag defaults to false in every build variant and is not a synced setting.
+
+While parked, start a song in the test app, press steering-wheel Next, Previous, and Play/Pause,
+then use notification Play/Pause as a known-working comparison. Open **My → Settings → Debugging →
+Stats for Nerds → Save** and choose Downloads or a USB document provider. Send the saved
+`navo-media-input.json`, not a settings export. Save freezes the trace at the tap, shows success
+only after the write completes, and survives opening/closing the dialog and Activity recreation.
+Cancelling the picker is not a successful save; a failed write shows Error and can be retried.
+
+The in-memory trace retains the latest 128 events, with sequence numbers, timestamps, eviction and
+capture-failure counts. It records non-text key codes/actions, native session state and action masks,
+Core playback capabilities, callback routes, and a current session/music-active probe at export.
+Position-only session publications do not consume history. Restarting the process starts a new trace.
+The export includes only fixed app/OS/device-model facts and typed input/session facts: no server URL,
+credentials, song metadata, intent extras, typed characters, serial number, fingerprint or filesystem path.
+It changes neither event consumption nor playback commands and requests no additional permissions.
+
+Missing events mean no matching callback was recorded in the retained interval; they do not identify
+which OEM component received a button. The debug package differs from the release, so a successful
+test does not prove release-package routing. Neither an emulator run nor this diagnostic build fixes
+or establishes physical BYD/DiLink compatibility. `AndroidMediaInputDiagnosticsInstrumentedTest`
+checks native capture with non-transport keys without changing an existing profile's playback intent.
 
 ## Build and distribute
 

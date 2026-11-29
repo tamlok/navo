@@ -32,6 +32,8 @@ import app.naviamp.presentation.NaviampExternalRadioId
 import app.naviamp.presentation.NaviampExternalRecentAlbumsId
 import app.naviamp.presentation.NaviampExternalRecentTracksId
 import app.naviamp.presentation.automotiveQueue
+import app.naviamp.presentation.NaviampMediaInputCommand
+import app.naviamp.presentation.NaviampMediaInputSource
 import app.naviamp.ui.NaviampRepeatMode
 import app.naviamp.ui.NaviampExternalPlaybackAction
 import app.naviamp.ui.NaviampExternalPlaybackLabels
@@ -67,6 +69,7 @@ class AndroidNaviampPlaybackService : MediaBrowserServiceCompat() {
         session = MediaSessionCompat(this, MediaSessionTag).apply {
             setCallback(mediaSessionCallback())
         }
+        AndroidNaviampMediaInputDiagnostics.created(this, session)
         sessionToken = session.sessionToken
         attachBridge()
         scope.launch {
@@ -84,13 +87,14 @@ class AndroidNaviampPlaybackService : MediaBrowserServiceCompat() {
             presentation.startRequested(snapshot)
         }
         attachBridge()
+        AndroidNaviampMediaInputDiagnostics.intent(this, NaviampMediaInputSource.Service, intent)
         MediaButtonReceiver.handleIntent(session, intent)
         when (intent?.action) {
-            ActionPlayPause -> bridge?.playPause()
-            ActionPrevious -> bridge?.previous()
-            ActionNext -> bridge?.next()
+            ActionPlayPause -> { recordServiceCommand(NaviampMediaInputCommand.PlayPause); bridge?.playPause() }
+            ActionPrevious -> { recordServiceCommand(NaviampMediaInputCommand.Previous); bridge?.previous() }
+            ActionNext -> { recordServiceCommand(NaviampMediaInputCommand.Next); bridge?.next() }
             ActionFavorite -> bridge?.toggleFavorite()
-            ActionStop -> bridge?.stop()
+            ActionStop -> { recordServiceCommand(NaviampMediaInputCommand.Stop); bridge?.stop() }
             ActionReleaseForeground -> releaseForeground()
             ActionRefresh, null -> publish(snapshot)
         }
@@ -141,6 +145,7 @@ class AndroidNaviampPlaybackService : MediaBrowserServiceCompat() {
 
     override fun onDestroy() {
         snapshotJob?.cancel()
+        AndroidNaviampMediaInputDiagnostics.destroyed(this, session)
         session.setCallback(null)
         session.release()
         scope.cancel()
@@ -207,6 +212,7 @@ class AndroidNaviampPlaybackService : MediaBrowserServiceCompat() {
             },
         )
         session.isActive = value.shouldRetainPlaybackService
+        AndroidNaviampMediaInputDiagnostics.published(this, value)
     }
 
     private fun playbackState(value: NaviampExternalPlaybackSnapshot): PlaybackStateCompat =
@@ -231,12 +237,23 @@ class AndroidNaviampPlaybackService : MediaBrowserServiceCompat() {
             .setActiveQueueItemId(value.currentQueueIndex.toLong())
             .build()
 
+    private fun recordServiceCommand(command: NaviampMediaInputCommand) =
+        AndroidNaviampMediaInputDiagnostics.record(this, NaviampMediaInputSource.Service, command)
+
+    private fun recordSessionCommand(command: NaviampMediaInputCommand) =
+        AndroidNaviampMediaInputDiagnostics.record(this, NaviampMediaInputSource.Session, command)
+
     private fun mediaSessionCallback() = object : MediaSessionCompat.Callback() {
-        override fun onPlay() = bridge?.play() ?: Unit
-        override fun onPause() = bridge?.pause() ?: Unit
-        override fun onStop() = bridge?.stop() ?: Unit
-        override fun onSkipToPrevious() = bridge?.previous() ?: Unit
-        override fun onSkipToNext() = bridge?.next() ?: Unit
+        override fun onMediaButtonEvent(mediaButtonEvent: Intent): Boolean {
+            AndroidNaviampMediaInputDiagnostics.intent(this@AndroidNaviampPlaybackService, NaviampMediaInputSource.Session, mediaButtonEvent)
+            // False can request the framework's default handling; never replace it with "handled".
+            return super.onMediaButtonEvent(mediaButtonEvent)
+        }
+        override fun onPlay() { recordSessionCommand(NaviampMediaInputCommand.Play); bridge?.play() }
+        override fun onPause() { recordSessionCommand(NaviampMediaInputCommand.Pause); bridge?.pause() }
+        override fun onStop() { recordSessionCommand(NaviampMediaInputCommand.Stop); bridge?.stop() }
+        override fun onSkipToPrevious() { recordSessionCommand(NaviampMediaInputCommand.Previous); bridge?.previous() }
+        override fun onSkipToNext() { recordSessionCommand(NaviampMediaInputCommand.Next); bridge?.next() }
         override fun onSkipToQueueItem(id: Long) = bridge?.selectQueueItem(id.toInt()) ?: Unit
         override fun onSeekTo(pos: Long) = bridge?.seekTo(pos) ?: Unit
         override fun onRewind() = bridge?.rewind() ?: Unit

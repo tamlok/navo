@@ -9,7 +9,6 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.lifecycle.Lifecycle
-import androidx.media.session.MediaButtonReceiver
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import app.naviamp.presentation.*
@@ -51,7 +50,7 @@ class AndroidTvPlaybackAcceptanceInstrumentedTest {
                             val pending = PendingIntent.getBroadcast(
                                 context,
                                 event.action,
-                                Intent(context, MediaButtonReceiver::class.java)
+                                Intent(context, AndroidNaviampMediaButtonReceiver::class.java)
                                     .setAction(Intent.ACTION_MEDIA_BUTTON)
                                     .putExtra(Intent.EXTRA_KEY_EVENT, event),
                                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
