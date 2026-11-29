@@ -212,13 +212,21 @@ older peers remain compatible and use the target’s own profile. Playback profi
 
 ## Connect and offline recovery
 
-The 1.1.1 source simplifies setup in Settings → Devices: show a six-digit code on one device and
-enter it on the other, then choose whether to send your active account and portable settings,
-play on that device, or finish. Showing a code grants connection consent; trusted devices can
-apply account setup without another approval on the receiving device. Show codes only to devices
-you trust. Existing trusted pairings and protocol-v1 peers remain supported; update both devices
-for the complete flow. Older devices may require selection from Nearby. After an Android reinstall,
-backup restore, or device transfer, use a new code if trust is lost and forget obsolete duplicate entries.
+The 1.2.0 source adds QR pairing in Settings → Devices, alongside six-digit code entry.
+Android can scan with camera permission; Windows displays the QR and uses code entry. Both devices
+must be reachable. After connecting, choose accounts and optional portable settings to send or
+receive, play on the other device, or finish. Account transfer merges without deleting receiver
+accounts, keeps device-local settings, and uses passwords/API keys rather than session tokens.
+Certificate-file accounts need setup on the receiving device; token-only accounts may need a password.
+
+Showing a code or QR grants connection consent; trusted devices can apply account setup without
+another approval on the receiver. Show codes only to devices you trust. Links opened from another
+app require confirmation before pairing. Existing trusted pairings and protocol-v1 peers remain
+supported; update both devices to 1.2.0 for QR/full transfer. Older peers keep code entry and
+single-account sign-in. On Android, reopen Connect a device if Nearby misses a newly shown code.
+Hands-on camera scanning is not yet acceptance-verified; code entry remains available.
+After an Android reinstall, backup restore or device transfer, use a new code if trust is lost
+and forget obsolete duplicate entries.
 
 Offline Mode, or Android reporting no network, now opens offline content without a server wait.
 Background reconnection respects Offline Mode and keeps downloaded playback running. With Offline
@@ -268,7 +276,7 @@ namespaces; the final ID does not migrate them automatically. The existing signi
 Local Navo development builds may display 2.12.x. The update checker will not offer a lower 1.x
 version; download the latest public 1.x release manually. On Windows, back up shared settings and
 uninstall the development installer before installing it under the same fork installer family.
-Android updates require the same signing key and a higher build code; build 68 can replace builds 65–67.
+Android updates require the same signing key and a higher build code; build 69 can replace builds 65–68.
 
 `APPLICATION_NAME` defines Navo's product and package names; `APPLICATION_ID` and `RELEASE_REPOSITORY`
 retain its identity and update channel. Historical release notes and acceptance records describe
@@ -346,7 +354,7 @@ running apps and does not launch an older build when compilation fails.
 
 ### Release and verification guidance
 
-The [Navo 1.1.1 readiness record](docs/releases/v1.1.1-readiness.md) records release gates and
+The [Navo 1.2.0 readiness record](docs/releases/v1.2.0-readiness.md) records release gates and
 distribution status. Fork packaging and enabled checks follow the [development workflow](docs/development-workflow.md).
 
 Shared test guidance is documented in [Testing](docs/testing.md). The shared

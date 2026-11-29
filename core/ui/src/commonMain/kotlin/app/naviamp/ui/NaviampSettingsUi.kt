@@ -2853,40 +2853,44 @@ private val DefaultNaviampChangelog = listOf(
     NaviampChangelogSectionUi(
         title = "Improvements",
         entries = listOf(
-            "Connect devices from Settings → Devices by showing a six-digit code on one device and entering it on the other. Then choose whether to send your active account and portable settings, play on that device, or finish without either action.",
-            "Open offline content immediately when Offline Mode is enabled or Android reports no network. Reconnect in the background when the network or server returns without interrupting downloaded playback.",
+            "Connect devices from Settings → Devices with a QR code or the existing six-digit code. Android can scan; Windows displays the QR and uses code entry.",
+            "Send or receive selected accounts and optional portable settings between connected devices, with per-account results. Existing receiver accounts are merged, not deleted.",
         ),
     ),
     NaviampChangelogSectionUi(
         title = "Bug fixes",
         entries = listOf(
-            "Exclude Connect trust and secrets from Android backups and device transfers so they are not restored without the Keystore keys needed to use them.",
+            "Verify new or changed Aurral companion sign-in before saving. Keep playback when editing the same provider, server, account and library folders; cancelling restores the editor and repeated errors scroll into view.",
+            "Close the connection editor when leaving its page and record connection-attempt diagnostics without credentials. The reported spontaneous reconnect remains under investigation.",
+            "Hide the mini-player heart when favorites are unavailable, including Internet Radio and empty playback.",
+            "Advertise Navo to standard Android music-app selectors and handle media-button intents through the existing playback session. Default-player selection remains manufacturer-controlled.",
         ),
     ),
     NaviampChangelogSectionUi(
         title = "Upgrade notes",
         entries = listOf(
-            "No special installation steps are required from Navo 1.1.0. In-place updates retain settings, accounts, playlist bookmarks, and generated-station sync schema 2.",
-            "Existing trusted Connect pairings remain supported. Update both devices to 1.1.1 for the complete new flow; older devices may need to be selected from Nearby before entering their code.",
-            "Show a Connect code only to a device you trust. Showing the code authorizes the connection, and trusted devices can apply account setup without another approval on the receiving device.",
-            "After an Android reinstall, backup restore, or device transfer, connect again with a fresh code if trust is lost. Forget obsolete duplicate device entries; they are not removed automatically.",
-            "For local Navo 2.12.x development installations, download the latest 1.x release manually. On Windows, back up settings and uninstall the development installer first. Android build 68 can update builds 65–67 with the same signing key.",
+            "No special installation steps are required from Navo 1.1.1. Settings, accounts, playlist bookmarks and generated-station sync schema 2 are retained.",
+            "Update both devices to 1.2.0 for QR pairing and full account transfer. Existing trusted pairings remain supported; older peers keep code entry and single-account sign-in.",
+            "Transfers use passwords or API keys, not session tokens. Supply a password when requested; certificate-file accounts need setup on the receiving device. Device-local settings stay local.",
+            "Show a code or QR only to a device you trust: it authorizes connection, and trusted devices can apply account setup without another receiver approval. Links opened from another app require confirmation before pairing.",
+            "After an Android reinstall, backup restore or device transfer, use a fresh code if trust is lost and forget obsolete duplicate device entries.",
+            "Local Navo 2.12.x development installs need a manual 1.x download. On Windows, back up settings and uninstall the development installer first. Android build 69 updates builds 65–68 with the same signing key.",
         ),
     ),
     NaviampChangelogSectionUi(
         title = "Known issues",
         entries = listOf(
-            "Windows downloads are not publisher-signed and may show an operating-system security warning.",
-            "Only Windows x64 and Android 8.0 or newer (API 26) packages are released. No Navo store listing, macOS, Linux, iOS, or Apple TV download is included.",
-            "With Offline Mode off, Windows startup or an unreachable server on an apparently connected network can still wait for provider timeouts before falling back to offline content.",
-            "Connect remains beta. Cast requires compatible online media and a reachable receiver. Vehicle integration depends on the head unit; physical vehicle acceptance is not established by emulator checks.",
+            "Connect remains beta and requires reachable devices. On Android, reopen Connect a device if Nearby misses a newly displayed code; QR pairing is unaffected. Hands-on camera scanning is not yet acceptance-verified; use code entry if unavailable.",
+            "Only Windows x64 and Android 8.0 or newer (API 26) packages are released. No Navo store listing, macOS, Linux, iOS or Apple TV download is included. Windows downloads are not publisher-signed and may show a security warning.",
+            "With Offline Mode off, Windows startup or an unreachable server on an apparently connected network can still wait for provider timeouts before offline fallback.",
+            "Cast needs compatible online media and a reachable receiver. Vehicle integration depends on the head unit; physical vehicle acceptance is not established by emulator checks.",
             "Some playlist-dialog status lines and Android notification-channel labels remain in English.",
         ),
     ),
     NaviampChangelogSectionUi(
         title = "Thanks",
         entries = listOf(
-            "Thanks to @ursasmar for reporting and implementing the upstream Connect and offline-recovery improvements, and for testing the Connect flow.",
+            "Thanks to @ursasmar for reporting and implementing the upstream Connect, account-transfer and connection-editor/Aurral changes, and for testing their shared flows and Android code/link setup.",
         ),
     ),
 )
