@@ -256,6 +256,8 @@ class NaviampCoreConnectTargetCommandExecutor(
     private val stateStore: NaviampCoreStateStore,
     private val snapshots: NaviampCoreConnectTargetSnapshotFactory,
     private val offerProvisioning: (NaviampConnectOfferConnectionProvisioning) -> Boolean = { false },
+    /** Receives (send) or serves (pull) a full account transfer (#714); false when one is already running. */
+    private val accountTransfer: (NaviampConnectCommand) -> Boolean = { false },
     private val revealNowPlaying: () -> Unit = {},
     private val generatedRadio: NaviampCoreConnectGeneratedRadioPort? = null,
 ) : NaviampConnectTargetCommandExecutor {
@@ -268,6 +270,9 @@ class NaviampCoreConnectTargetCommandExecutor(
             is NaviampConnectStationHandoff -> generatedRadio?.handoff(command) == true
             is NaviampConnectStationRetry -> generatedRadio?.retry(command.stationId, command.recipeRevision) == true
             is NaviampConnectOfferConnectionProvisioning -> offerProvisioning(command)
+            is app.naviamp.domain.connect.NaviampConnectOfferAccountTransfer,
+            is app.naviamp.domain.connect.NaviampConnectRequestAccountTransfer,
+            -> accountTransfer(command)
             is NaviampConnectStartMedia -> catalog.start(command)
             is app.naviamp.domain.connect.NaviampConnectQueueMedia -> catalog.queue(command)
             is NaviampConnectHandoffQueue -> playback.handoffConnectQueue(command)
@@ -371,6 +376,9 @@ private fun NaviampConnectCommand.requiredCoreTargetCapability(): NaviampConnect
     is NaviampConnectStationRetry -> NaviampConnectCapability.CatalogPlayback
     is NaviampConnectStationHandoff -> NaviampConnectCapability.QueueHandoff
     is NaviampConnectOfferConnectionProvisioning -> NaviampConnectCapability.ConnectionProvisioning
+    is app.naviamp.domain.connect.NaviampConnectOfferAccountTransfer,
+    is app.naviamp.domain.connect.NaviampConnectRequestAccountTransfer,
+    -> NaviampConnectCapability.ConnectionProvisioning
     is NaviampConnectStartMedia -> when (mediaType) {
         app.naviamp.domain.connect.NaviampConnectMediaType.InternetRadioStation ->
             NaviampConnectCapability.InternetRadio

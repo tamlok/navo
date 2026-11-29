@@ -117,8 +117,8 @@ class NaviampCoreSettingsSyncController(
     private val services: NaviampCoreSettingsSyncServices,
     private val loadImportTitle: suspend () -> String = ::naviampSettingsImportTitle,
     private val loadExportTitle: suspend () -> String = ::naviampSettingsExportTitle,
-    // Receives the saved connection the document's first server profile resolved to, if any.
-    private val onDocumentApplied: suspend (SettingsSyncLocalSnapshot, SavedMediaSource?) -> Unit = { _, _ -> },
+    // Receives the resolved imported connection (null for Connect preferences) and prior playback settings.
+    private val onDocumentApplied: suspend (SettingsSyncLocalSnapshot, SavedMediaSource?, app.naviamp.domain.settings.PlaybackSettings) -> Unit = { _, _, _ -> },
 ) : NaviampCoreCommandController {
     private var status: String? = null
 
@@ -184,6 +184,17 @@ class NaviampCoreSettingsSyncController(
         publishAppliedSnapshot(services.controller.localSnapshot(), document)
     }
 
+    /**
+     * Applies the portable preferences of a Connect account transfer (#714) with the same
+     * normalization and defaults as a file import. Accounts are handled by Connect itself, so
+     * server profiles are ignored and the publication callback receives no connection to reopen.
+     */
+    suspend fun applyTransferredPreferences(document: SettingsSyncDocument) {
+        val preferences = document.copy(serverProfiles = emptyList())
+        services.controller.applySyncedDocument(preferences)
+        publishAppliedSnapshot(services.controller.localSnapshot(), preferences)
+    }
+
     private suspend fun chooseFolder() {
         val selected = pickDirectory("Choose settings sync folder") ?: return
         changeDirectory(selected)
@@ -246,6 +257,7 @@ class NaviampCoreSettingsSyncController(
     }
 
     private suspend fun publishAppliedSnapshot(snapshot: SettingsSyncLocalSnapshot, document: SettingsSyncDocument) {
+        val previousPlayback = stateStore.state.value.shell.playback.settings
         stateStore.updateShell { shell ->
             shell.copy(
                 general = shell.general.copy(interfaceSettings = snapshot.interfaceSettings),
@@ -256,7 +268,7 @@ class NaviampCoreSettingsSyncController(
                 ),
             )
         }
-        onDocumentApplied(snapshot, settingsSyncImportedConnection(document, snapshot.serverProfiles))
+        onDocumentApplied(snapshot, settingsSyncImportedConnection(document, snapshot.serverProfiles), previousPlayback)
     }
 
     private fun publish() {

@@ -192,9 +192,17 @@ data class NaviampConnectHello(
     val protocolRange: NaviampConnectProtocolRange,
     val capabilities: Set<NaviampConnectCapability>,
     val trustedDeviceId: String? = null,
+    /**
+     * Additive (#715): the offer a scanned QR code named. The target then authenticates with that
+     * offer's QR secret instead of the six digits. Only targets that show a QR code receive it.
+     */
+    val pairingOfferId: String? = null,
 ) : NaviampConnectMessage {
     init {
         require(identity.deviceId == device.deviceId) { "The hello identity must belong to the device." }
+        require(pairingOfferId == null || pairingOfferId.isNotBlank() && pairingOfferId.length <= 120) {
+            "A scanned offer ID must be present and bounded."
+        }
     }
 }
 
@@ -268,6 +276,8 @@ data class NaviampConnectWelcome(
     val stationSessionVersion: Int = 0,
     /** Additive: whether the target has any saved account; null from targets that predate it. */
     val hasSavedAccounts: Boolean? = null,
+    /** Additive (#714): the target receives and serves full account transfers. */
+    val accountTransferSupported: Boolean = false,
 ) : NaviampConnectMessage
 
 /** An opaque PAKE exchange payload. A short code is never placed in a wire message. */
@@ -739,6 +749,9 @@ fun NaviampConnectCommand.requiredCapability(): NaviampConnectCapability? = when
     is NaviampConnectStationStart -> NaviampConnectCapability.CatalogPlayback
     is NaviampConnectStationRetry -> NaviampConnectCapability.CatalogPlayback
     is NaviampConnectStationHandoff -> NaviampConnectCapability.QueueHandoff
+    is NaviampConnectOfferAccountTransfer,
+    is NaviampConnectRequestAccountTransfer,
+    -> NaviampConnectCapability.ConnectionProvisioning
     is NaviampConnectHandoffQueue -> NaviampConnectCapability.QueueHandoff
 }
 

@@ -265,7 +265,7 @@ private fun NaviampSharedAppShellContent(
             outerContentScrollState.scrollTo(0)
         }
     }
-    LaunchedEffect(connection.statusIsError, connection.status) {
+    LaunchedEffect(connection.statusIsError, connection.status, connection.errorOccurrence) {
         if (connection.statusIsError && !connection.status.isNullOrBlank()) {
             outerContentScrollState.animateScrollTo(0)
         }
@@ -419,6 +419,7 @@ private fun NaviampSharedAppShellContent(
                             isConnecting = isConnecting,
                             connectionStatus = connectionStatus,
                             connectionStatusIsError = connection.statusIsError,
+                            connectionErrorOccurrence = connection.errorOccurrence,
                             availableMusicFolders = availableMusicFolders,
                             musicFoldersStatus = musicFoldersStatus,
                             capabilities = connectionCapabilities,
@@ -467,6 +468,14 @@ private fun NaviampSharedAppShellContent(
         uiState.connect.postConnect?.let { postConnect ->
             connectActions?.let { actions ->
                 NaviampConnectPostConnectDialog(postConnect, colors, uiState.connect, actions)
+            }
+        }
+        uiState.connect.linkConfirmationDeviceName?.let { deviceName ->
+            connectActions?.let { actions -> NaviampConnectLinkConfirmationDialog(deviceName, colors, actions) }
+        }
+        uiState.connect.linkStatus?.takeIf { uiState.connect.postConnect == null }?.let { status ->
+            connectActions?.let { actions ->
+                NaviampConnectLinkStatusDialog(status, uiState.connect.codeEntryBusy, colors, actions)
             }
         }
         if (shouldShowConnectCredentialPrompt(uiState.connect)) connectActions?.let { actions ->
@@ -1126,6 +1135,7 @@ fun NaviampSettingsContent(
         isConnecting = connection.isConnecting,
         connectionStatus = connection.status,
         connectionStatusIsError = connection.statusIsError,
+        connectionErrorOccurrence = connection.errorOccurrence,
         settingsSyncStatus = settingsSync.status,
         availableMusicFolders = connection.availableMusicFolders,
         musicFoldersStatus = connection.musicFoldersStatus,

@@ -156,6 +156,7 @@ fun naviampCoreStoredServiceCatalog(
                     localPlayback = settings.loadPlayback(),
                     localGeneratedRadio = settings.generatedRadio.load(),
                     localCache = settings.loadCache(),
+                    localInterface = settings.loadInterface(),
                 )
                 settings.saveInterface(applied.interfaceSettings)
                 settings.saveCache(applied.cacheSettings)

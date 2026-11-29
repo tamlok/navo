@@ -94,7 +94,10 @@ internal fun NaviampCoreState.toConnectPortableSettings() = NaviampConnectPortab
 )
 
 /** Applies only cross-device preferences; paths, device choice, gestures, and host policy remain local. */
-internal fun InterfaceSettings.withConnectPortableValues(offered: InterfaceSettings): InterfaceSettings =
+internal fun InterfaceSettings.withConnectPortableValues(
+    offered: InterfaceSettings,
+    includeForkPreferences: Boolean = true,
+): InterfaceSettings =
     offered.copy(
         checkForUpdates = checkForUpdates,
         applicationUpdateChannel = applicationUpdateChannel,
@@ -103,9 +106,13 @@ internal fun InterfaceSettings.withConnectPortableValues(offered: InterfaceSetti
         globalKeyboardShortcuts = globalKeyboardShortcuts,
         trackSwipes = trackSwipes,
         quickAccess = quickAccess,
+        theme = if (includeForkPreferences) offered.theme else theme,
     ).normalized()
 
-internal fun PlaybackSettings.withConnectPortableValues(offered: PlaybackSettings): PlaybackSettings =
+internal fun PlaybackSettings.withConnectPortableValues(
+    offered: PlaybackSettings,
+    includeForkPreferences: Boolean = true,
+): PlaybackSettings =
     offered.copy(
         outputDevice = outputDevice,
         volumePercent = volumePercent,
@@ -114,4 +121,6 @@ internal fun PlaybackSettings.withConnectPortableValues(offered: PlaybackSetting
         downloadQuality = downloadQuality,
         downloadedTrackPlayback = downloadedTrackPlayback,
         allowMobileDownloads = allowMobileDownloads,
+        compactLyricsFontSizeSp = if (includeForkPreferences) offered.compactLyricsFontSizeSp else compactLyricsFontSizeSp,
+        resumePlaylists = if (includeForkPreferences) offered.resumePlaylists else resumePlaylists,
     ).normalized()

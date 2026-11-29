@@ -263,6 +263,7 @@ fun NaviampSharedSettingsContent(
     isConnecting: Boolean = false,
     connectionStatus: String? = null,
     connectionStatusIsError: Boolean = false,
+    connectionErrorOccurrence: Long = 0L,
     settingsSyncStatus: String? = null,
     availableMusicFolders: List<ConnectionFormMusicFolder> = emptyList(),
     musicFoldersStatus: String? = null,
@@ -382,6 +383,7 @@ fun NaviampSharedSettingsContent(
                         isConnecting = isConnecting,
                         connectionStatus = connectionStatus,
                         connectionStatusIsError = connectionStatusIsError,
+                        connectionErrorOccurrence = connectionErrorOccurrence,
                         settingsSyncStatus = settingsSyncStatus,
                         availableMusicFolders = availableMusicFolders,
                         musicFoldersStatus = musicFoldersStatus,
@@ -534,7 +536,7 @@ fun NaviampSharedSettingsContent(
                     colors = colors,
                     enabled = true,
                     subtitle = when (category) {
-                        NaviampSettingsCategory.Source -> currentConnection?.displayName ?: connectionStatus ?: languagePack.categorySubtitle(category)
+                        NaviampSettingsCategory.Source -> currentConnection?.displayName ?: connectionStatus?.let { localizedConnectionStatus(it) } ?: languagePack.categorySubtitle(category)
                         NaviampSettingsCategory.Language -> languagePack.languageTitle(interfaceSettings.language)
                         else -> languagePack.categorySubtitle(category)
                     },
@@ -631,6 +633,15 @@ private fun NaviampConnectTrustedDeviceRow(
             PrimaryButton(stringResource(Res.string.common_connect), colors,
                 onClick = { actions.onTrustedDeviceSelected(device) },
                 modifier = Modifier.fillMaxWidth().testTag("connect-trusted-${device.deviceId}"))
+            // A one-time copy of accounts and settings, in either direction (#714).
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                PrimaryButton(stringResource(Res.string.connect_send_my_accounts), colors,
+                    onClick = { actions.onSendAccountsToDevice(device) },
+                    modifier = Modifier.weight(1f).testTag("connect-send-accounts-${device.deviceId}"))
+                PrimaryButton(stringResource(Res.string.connect_get_accounts), colors,
+                    onClick = { actions.onGetAccountsFromDevice(device) },
+                    modifier = Modifier.weight(1f).testTag("connect-get-accounts-${device.deviceId}"))
+            }
         }
         OutlinedTextField(
             colors = naviampOutlinedTextFieldColors(colors),
@@ -2408,6 +2419,7 @@ private fun NaviampConnectionsSettingsSection(
     isConnecting: Boolean,
     connectionStatus: String?,
     connectionStatusIsError: Boolean,
+    connectionErrorOccurrence: Long = 0L,
     settingsSyncStatus: String?,
     availableMusicFolders: List<ConnectionFormMusicFolder>,
     musicFoldersStatus: String?,
@@ -2468,6 +2480,7 @@ private fun NaviampConnectionsSettingsSection(
                 isConnecting = isConnecting,
                 connectionStatus = connectionStatus,
                 connectionStatusIsError = connectionStatusIsError,
+                connectionErrorOccurrence = connectionErrorOccurrence,
                 settingsSyncStatus = settingsSyncStatus,
                 availableMusicFolders = availableMusicFolders,
                 musicFoldersStatus = musicFoldersStatus,
@@ -2512,9 +2525,7 @@ private fun NaviampConnectionsSettingsSection(
                     }
                 }
                 PrimaryButton(stringResource(Res.string.settings_source_new_connection_button), colors, enabled = !isConnecting, onClick = onNewConnection)
-                connectionStatus?.let {
-                    Text(it, color = colors.secondaryText, fontSize = SettingsDetailRowSubtitleSize)
-                }
+                connectionStatus?.let { NaviampConnectionStatusText(it, colors) }
             }
         }
         SourceSettingsPage.SettingsSync -> {
@@ -2586,9 +2597,7 @@ private fun NaviampConnectionsSettingsSection(
                         selectedPage = SourceSettingsPage.SettingsSync
                     }
                 }
-                connectionStatus?.let {
-                    Text(it, color = colors.secondaryText, fontSize = SettingsDetailRowSubtitleSize)
-                }
+                connectionStatus?.let { NaviampConnectionStatusText(it, colors) }
             }
         }
     }

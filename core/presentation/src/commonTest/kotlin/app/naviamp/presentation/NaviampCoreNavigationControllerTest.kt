@@ -19,6 +19,32 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class NaviampCoreNavigationControllerTest {
+    @Test fun changedContentRoutesNotifyBeforePublicationAcrossEveryNavigationPath() {
+        val routes = NaviampNavigationController()
+        val store = NaviampCoreStateStore()
+        val changes = mutableListOf<Pair<SharedRoute, NaviampRoute>>()
+        val controller = NaviampCoreNavigationController(routes, store, {}, onRouteSelected = { route ->
+            changes += store.state.value.shell.shellChrome.selectedRoute to route
+        })
+        controller.dispatch(NaviampCoreCommand.Navigation.SelectRoute(SharedRoute.Settings))
+        controller.dispatch(NaviampCoreCommand.Navigation.SelectRoute(SharedRoute.Settings))
+        controller.openNowPlaying()
+        controller.dispatch(NaviampCoreCommand.Navigation.CloseNowPlaying)
+        controller.openPage(NaviampCoreGeneratedRadioPage("station", null))
+        controller.back()
+        controller.dispatch(NaviampCoreCommand.Navigation.ReplaceRoute(SharedRoute.Home))
+        controller.openMediaPage(NaviampRoute.AlbumDetail, item("album"))
+        controller.back()
+        controller.openPage(NaviampRoutePage(NaviampRoute.Search))
+        controller.back()
+        assertEquals(listOf(
+            SharedRoute.Home to NaviampRoute.Settings,
+            SharedRoute.Settings to NaviampRoute.Home,
+            SharedRoute.Home to NaviampRoute.Search,
+            SharedRoute.Search to NaviampRoute.Home,
+        ), changes)
+    }
+
     @Test fun generatedStationAndSeedBackKeepTheirActualHomeOrRadioOrigin() {
         for (root in listOf(NaviampRoute.Home, NaviampRoute.Radio)) {
             val sectionId = if (root == NaviampRoute.Radio) app.naviamp.ui.SharedHomeCollectionSectionIds.SavedGeneratedStations

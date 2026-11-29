@@ -7,6 +7,7 @@ import app.naviamp.domain.settings.SettingsSyncLocalSnapshot
 import app.naviamp.domain.settings.SettingsSyncPreferences
 import app.naviamp.domain.settings.SettingsSyncRuntimeState
 import app.naviamp.domain.settings.toSettingsSyncServerProfile
+import kotlinx.serialization.encodeToString
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,6 +15,81 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class NaviampCoreSettingsSyncControllerTest {
+    @Test fun transferredPreferencesPublishNormalizedForkStateWithoutReopeningAccounts() = runTest {
+        val pin = app.naviamp.domain.settings.QuickAccessPin("receiver", app.naviamp.domain.settings.QuickAccessKind.Playlist, "mix", "Mix")
+        val local = SettingsSyncLocalSnapshot(
+            interfaceSettings = InterfaceSettings(checkForUpdates = false, quickAccess = listOf(pin),
+                theme = app.naviamp.domain.settings.NaviampThemeSettings(app.naviamp.domain.settings.NaviampThemeMode.Dark,
+                    app.naviamp.domain.settings.NaviampForestTheme.id)),
+            playback = app.naviamp.domain.settings.PlaybackSettings(volumePercent = 31, debugLoggingEnabled = true,
+                outputDevice = app.naviamp.domain.settings.AudioOutputDevicePreference(
+                    app.naviamp.domain.settings.AudioOutputDeviceMode.Pinned, "local", "Local speakers"),
+                compactLyricsFontSizeSp = 64, resumePlaylists = false),
+            generatedRadio = app.naviamp.domain.radio.GeneratedRadioLibrary(stations = listOf(
+                app.naviamp.domain.radio.GeneratedRadioStation("local", "Local station", app.naviamp.domain.radio.GeneratedRadioKind.Library))),
+        )
+        val incomingRadio = local.generatedRadio.copy(stations = listOf(local.generatedRadio.stations.single().copy(id = "sent", name = "Sent")))
+        val document = SettingsSyncDocument(serverProfiles = listOf(testAccount("sender", "https://sender.example").toSettingsSyncServerProfile()),
+            preferences = SettingsSyncPreferences(
+                interfaceSettings = InterfaceSettings(artistTopTracksLimit = -1, quickAccess = listOf(pin.copy(sourceId = "sender"))),
+                playback = app.naviamp.domain.settings.PlaybackSettings(compactLyricsFontSizeSp = 48,
+                    lyricsDisplayPreference = app.naviamp.domain.settings.LyricsDisplayPreference.LineSynced, crossfadeDurationSeconds = 99),
+                generatedRadio = incomingRadio,
+            ))
+        val transfer = app.naviamp.domain.connect.NaviampConnectAccountTransfer(document, includeSettings = true)
+        val wire = app.naviamp.domain.connect.NaviampConnectWireCodec.encode(app.naviamp.domain.connect.NaviampConnectEnvelope(
+            1, "session", 1, message = app.naviamp.domain.connect.NaviampConnectAccountTransferPayload("transfer", transfer)))
+        val legacyDocument = document.copy(schemaVersion = 1, preferences = document.preferences.copy(
+            interfaceSettings = document.preferences.interfaceSettings.copy(quickAccess = emptyList()),
+            playback = document.preferences.playback.copy(compactLyricsFontSizeSp = 24),
+            generatedRadio = null,
+        ))
+        // Default-omitting upstream JSON has none of the fork fields or the schema-version marker.
+        val legacyWire = kotlinx.serialization.json.Json.encodeToString(app.naviamp.domain.connect.NaviampConnectEnvelope(
+            1, "session", 1, message = app.naviamp.domain.connect.NaviampConnectAccountTransferPayload(
+                "transfer", transfer.copy(document = legacyDocument)))).replace("\"schemaVersion\":1,", "")
+        for ((version, payload) in listOf(2 to wire, 1 to wire.replace("\"schemaVersion\":2", "\"schemaVersion\":1"),
+            1 to wire.replace("\"schemaVersion\":2,", ""), 1 to legacyWire)) {
+            val accounts = ConnectTestAccounts(listOf(testAccount("receiver", "https://receiver.example")), initialSettings = local)
+            val store = NaviampCoreStateStore()
+            store.updateShell { it.copy(general = it.general.copy(interfaceSettings = local.interfaceSettings),
+                playback = it.playback.copy(settings = local.playback)) }
+            val connection = NaviampCoreConnectionController(app.naviamp.app.NaviampConnectionController(), store, accounts,
+                initialInventory = accounts.initialInventory())
+            var publications = 0
+            val sync = NaviampCoreSettingsSyncController(store, accounts.settingsSync(), onDocumentApplied = { snapshot, imported, previous ->
+                publications++
+                kotlin.test.assertNull(imported, "Preferences never reopen an imported credential editor")
+                assertEquals(local.playback, previous)
+                assertEquals(snapshot.playback, store.state.value.shell.playback.settings)
+                assertEquals(snapshot.interfaceSettings, store.state.value.shell.general.interfaceSettings)
+            })
+            val importer = NaviampCoreAccountTransferImporter(connection, accounts::settingsSnapshot, sync::applyTransferredPreferences,
+                { store.state.value.shell.general.interfaceSettings }, { store.state.value.shell.playback.settings }, accounts::currentSourceId)
+            val decoded = (app.naviamp.domain.connect.NaviampConnectWireCodec.decode(payload).message as
+                app.naviamp.domain.connect.NaviampConnectAccountTransferPayload).transfer!!
+            assertTrue(importer.import(decoded).settingsApplied)
+            val applied = accounts.settingsSnapshot()
+            assertEquals(if (version == 1) local.interfaceSettings.theme else document.preferences.interfaceSettings.theme,
+                applied.interfaceSettings.theme)
+            assertEquals(document.preferences.interfaceSettings.normalized().artistTopTracksLimit, applied.interfaceSettings.artistTopTracksLimit)
+            assertEquals(listOf(pin), applied.interfaceSettings.quickAccess)
+            assertFalse(applied.interfaceSettings.checkForUpdates)
+            assertEquals(if (version == 1) local.playback.compactLyricsFontSizeSp else 48, applied.playback.compactLyricsFontSizeSp)
+            assertEquals(version != 1, applied.playback.resumePlaylists)
+            assertEquals(app.naviamp.domain.settings.LyricsDisplayPreference.LineSynced, applied.playback.lyricsDisplayPreference)
+            assertEquals(12, applied.playback.crossfadeDurationSeconds)
+            assertEquals(local.playback.outputDevice, applied.playback.outputDevice)
+            assertEquals(31, applied.playback.volumePercent)
+            assertTrue(applied.playback.debugLoggingEnabled)
+            assertEquals(if (version == 1) local.generatedRadio else incomingRadio, applied.generatedRadio)
+            assertTrue(accounts.appliedSettings.single().serverProfiles.isEmpty())
+            assertTrue(accounts.connectRequests.isEmpty())
+            assertFalse(store.state.value.shell.connectionSettings.connection.editingConnection)
+            assertEquals(1, publications)
+        }
+    }
+
     @Test
     fun coreOwnsDirectoryExportImportAndStatusPolicy() = runTest {
         val store = NaviampCoreStateStore()
@@ -38,7 +114,7 @@ class NaviampCoreSettingsSyncControllerTest {
                 ),
                 port = port,
             ),
-            onDocumentApplied = { snapshot, _ -> publishedSnapshot = snapshot },
+            onDocumentApplied = { snapshot, _, _ -> publishedSnapshot = snapshot },
         )
 
         controller.execute(NaviampCoreCommand.SettingsSync.ChangeDirectory("/sync"))
@@ -86,7 +162,7 @@ class NaviampCoreSettingsSyncControllerTest {
                 ),
                 port = port,
             ),
-            onDocumentApplied = { _, connection -> imported = connection },
+            onDocumentApplied = { _, connection, _ -> imported = connection },
         )
 
         controller.execute(NaviampCoreCommand.SettingsSync.ChangeDirectory("/sync"))

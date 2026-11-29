@@ -48,6 +48,8 @@ class NaviampCoreNavigationController(
     private val onPageChanging: () -> Unit = {},
     private val onResetDiscovery: () -> Unit = {},
     private val onPageEntered: (NaviampNavigationPage) -> Unit = {},
+    /** Notifies route-owned features before a changed content route is published. */
+    private val onRouteSelected: (NaviampRoute) -> Unit = {},
 ) : NaviampCoreCommandController {
     val epoch: Long get() = navigation.epoch
 
@@ -174,9 +176,13 @@ class NaviampCoreNavigationController(
     }
 
     private fun publishNavigation(clearDetails: Boolean, nowPlayingOpen: Boolean = false) {
+        val route = navigation.currentEntry.contentRoute
+        if (stateStore.state.value.shell.shellChrome.selectedRoute != route.toSharedRoute()) {
+            onRouteSelected(route)
+        }
         stateStore.updateShell { shell -> shell.copy(
             shellChrome = shell.shellChrome.copy(
-                selectedRoute = navigation.currentEntry.contentRoute.toSharedRoute(),
+                selectedRoute = route.toSharedRoute(),
                 nowPlayingOpen = nowPlayingOpen,
                 canNavigateBack = navigation.canGoBack,
             ),

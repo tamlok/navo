@@ -46,6 +46,7 @@ fun applySettingsSyncDocument(
     localPlayback: PlaybackSettings = PlaybackSettings(),
     localGeneratedRadio: app.naviamp.domain.radio.GeneratedRadioLibrary = app.naviamp.domain.radio.GeneratedRadioLibrary(),
     localCache: CacheSettings = CacheSettings(),
+    localInterface: InterfaceSettings = InterfaceSettings(),
 ): AppliedSettingsSyncDocument {
     val preferences = document.preferences
     val importedServerProfiles = importSettingsSyncServerProfiles(
@@ -58,7 +59,8 @@ fun applySettingsSyncDocument(
     radioDjPresetRepository.replaceRadioDjPresets(importedPlayback.radioDjs)
     return AppliedSettingsSyncDocument(
         interfaceSettings = preferences.interfaceSettings.copy(
-            quickAccess = preferences.interfaceSettings.quickAccess.mapNotNull { value ->
+            // A preferences-only transfer has no foreign source IDs to remap; keep this device's pins.
+            quickAccess = if (document.serverProfiles.isEmpty()) localInterface.quickAccess else preferences.interfaceSettings.quickAccess.mapNotNull { value ->
                 val pin = value.normalized() ?: return@mapNotNull null
                 val sourceId = importedServerProfiles.sourceIdByProfileId[pin.sourceId] ?: return@mapNotNull null
                 if (pin.sourceId == sourceId) pin else pin.copy(sourceId = sourceId)

@@ -100,6 +100,8 @@ fun NaviampCoreApp(
     },
     applicationUpdateChecker: NaviampApplicationUpdateChecker? = null,
     onThemeChanged: ((app.naviamp.ui.NaviampThemeChrome) -> Unit)? = null,
+    /** The host's camera scanner for Connect QR codes (#715); null where there is no camera. */
+    qrScanner: app.naviamp.ui.NaviampQrScanner? = null,
     statsForNerdsPresenter: @Composable (State<NaviampDiagnosticsUi>, () -> Unit) -> Unit = { diagnostics, close ->
         NaviampStatsForNerdsDialog(diagnostics.value, close)
     },
@@ -133,6 +135,7 @@ fun NaviampCoreApp(
                 LocalNaviampApplicationSurface provides applicationSurface,
                 app.naviamp.ui.LocalNaviampThemeChromeChanged provides onThemeChanged,
                 app.naviamp.ui.LocalNaviampNowPlayingNoticeAnchor provides noticeAnchor,
+                app.naviamp.ui.LocalNaviampQrScanner provides qrScanner,
             ) {
               Box(Modifier.fillMaxSize()) {
                 app.naviamp.ui.NaviampWindowEnvironment(

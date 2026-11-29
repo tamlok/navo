@@ -41,10 +41,12 @@ import app.naviamp.ui.NaviampSystemBackDispatcher
 class MainActivity : FragmentActivity() {
     private var openNowPlayingRequest by mutableIntStateOf(0)
     private var settingsImportRequest by mutableStateOf<String?>(null)
+    private var connectLinkRequest by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        handleIntent(intent)
+        // A recreated activity still carries its launch intent; its Connect link was already used.
+        handleIntent(intent, acceptConnectLink = savedInstanceState == null)
         // Startup fallback only; shared Core supplies effective icon contrast after composition.
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -63,6 +65,12 @@ class MainActivity : FragmentActivity() {
             LaunchedEffect(runtime, openNowPlayingRequest) {
                 if (openNowPlayingRequest > 0) {
                     runtime.core.dispatch(NaviampCoreCommand.Navigation.OpenNowPlaying)
+                }
+            }
+            LaunchedEffect(runtime, connectLinkRequest) {
+                connectLinkRequest?.let { link ->
+                    runtime.core.openConnectLink(link)
+                    connectLinkRequest = null
                 }
             }
             LaunchedEffect(runtime, settingsImportRequest) {
@@ -92,6 +100,7 @@ class MainActivity : FragmentActivity() {
                                     navigationBarStyle = style,
                                 )
                             },
+                            qrScanner = remember { AndroidNaviampQrScanner(this@MainActivity) },
                         )
                         if (runtime.core.castAvailable) {
                             AndroidView(
@@ -116,9 +125,15 @@ class MainActivity : FragmentActivity() {
         handleIntent(intent)
     }
 
-    private fun handleIntent(intent: Intent?) {
+    private fun handleIntent(intent: Intent?, acceptConnectLink: Boolean = true) {
         if (intent?.getBooleanExtra(IntentExtraOpenNowPlaying, false) == true) {
             openNowPlayingRequest += 1
+        }
+        // A naviamp://connect link is handed to shared Connect; it is never a settings document.
+        val data = intent?.data
+        if (intent?.action == Intent.ACTION_VIEW && data?.scheme == "naviamp") {
+            if (acceptConnectLink) connectLinkRequest = data.toString()
+            return
         }
         settingsDocumentUri(intent)?.let { settingsImportRequest = it.toString() }
     }

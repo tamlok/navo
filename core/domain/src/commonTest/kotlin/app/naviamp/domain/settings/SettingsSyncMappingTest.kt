@@ -25,6 +25,29 @@ import kotlin.test.assertTrue
 import kotlinx.serialization.json.*
 
 class SettingsSyncMappingTest {
+    @Test fun preferencesOnlyTransferKeepsReceiverPinsButFullImportsStillRemapOrClearThem() {
+        val localPin = QuickAccessPin("local-source", QuickAccessKind.Playlist, "local-list", "My playlist")
+        val senderPin = localPin.copy(sourceId = "sender-source", itemId = "sender-list")
+        val local = InterfaceSettings(quickAccess = listOf(localPin))
+        val document = SettingsSyncDocument(preferences = SettingsSyncPreferences(interfaceSettings = InterfaceSettings(
+            language = InterfaceLanguage.German, quickAccess = listOf(senderPin),
+        )))
+        val repository = RecordingProviderMediaSourceRepository()
+        val applied = applySettingsSyncDocument(document, repository, RecordingRadioDjPresetRepository(), localInterface = local)
+        assertEquals(listOf(localPin), applied.interfaceSettings.quickAccess)
+        assertEquals(InterfaceLanguage.German, applied.interfaceSettings.language)
+        assertTrue(repository.connections.isEmpty(), "A preferences transfer never writes accounts")
+
+        val profile = savedSource().toSettingsSyncServerProfile().copy(id = senderPin.sourceId)
+        val full = document.copy(serverProfiles = listOf(profile))
+        val imported = applySettingsSyncDocument(full, repository, RecordingRadioDjPresetRepository(), localInterface = local)
+        assertEquals(listOf(senderPin.copy(sourceId = imported.importedServerProfiles.sourceIdByProfileId.getValue(profile.id))),
+            imported.interfaceSettings.quickAccess)
+        val cleared = full.copy(preferences = full.preferences.copy(interfaceSettings = InterfaceSettings()))
+        assertTrue(applySettingsSyncDocument(cleared, repository, RecordingRadioDjPresetRepository(), localInterface = local)
+            .interfaceSettings.quickAccess.isEmpty(), "An explicit full import can still clear pins")
+    }
+
     @Test fun generatedStationsRoundTripAndLegacyImportsCannotEraseThem() {
         val station = app.naviamp.domain.radio.GeneratedRadioStation("station", "My mix", app.naviamp.domain.radio.GeneratedRadioKind.Artists,
             artists = listOf(SavedArtist("artist:one", "One"), SavedArtist("artist:two", "Two")), saved = true)

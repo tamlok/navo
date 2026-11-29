@@ -4,10 +4,17 @@ Release changes are grouped into user-facing Features, Bug Fixes, and deployment
 
 ## Unreleased
 
+### Improvements
+
+- Connect devices by scanning a QR code, with six-digit code entry still available on devices without a camera.
+- Send or receive multiple accounts and portable settings between connected devices, with account selection and per-account results.
+
 ### Bug fixes
 
 - Hide the mini-player heart button when favorites are unavailable, including Internet Radio and empty playback.
 - Advertise Navo to standard Android music-app selectors and route media-button receiver/service intents to the existing playback session. Head-unit default-player selection remains manufacturer-controlled.
+- Close the connection editor when leaving its page, and record connection-attempt diagnostics without exposing credentials.
+- Validate Aurral companion sign-in before saving, and keep playback running when editing the current connection without changing its playback credentials.
 
 ## v1.1.1
 

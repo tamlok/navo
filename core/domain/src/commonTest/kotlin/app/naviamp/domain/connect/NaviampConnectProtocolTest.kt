@@ -16,6 +16,42 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class NaviampConnectProtocolTest {
+    @Test fun stationAndAccountTransferCapabilitiesNegotiateTogether() {
+        val welcome = NaviampConnectWelcome("session", 1, targetDevice(), setOf(
+            NaviampConnectCapability.CatalogPlayback, NaviampConnectCapability.QueueHandoff,
+            NaviampConnectCapability.ConnectionProvisioning), snapshot(0).copy(stationSessionVersion = 1),
+            stationSessionVersion = 1, accountTransferSupported = true)
+        val encoded = NaviampConnectWireCodec.encode(NaviampConnectEnvelope(1, "session", 1, message = welcome))
+        assertEquals(welcome, NaviampConnectWireCodec.decode(encoded).message)
+        val legacy = assertIs<NaviampConnectWelcome>(NaviampConnectWireCodec.decode(
+            encoded.replace(",\"stationSessionVersion\":1", "").replace(",\"accountTransferSupported\":true", "")).message)
+        assertEquals(0, legacy.stationSessionVersion)
+        assertEquals(0, legacy.snapshot.stationSessionVersion)
+        assertFalse(legacy.accountTransferSupported)
+        assertEquals(NaviampConnectCapability.CatalogPlayback, NaviampConnectStationRetry("station", 1).requiredCapability())
+        assertEquals(NaviampConnectCapability.ConnectionProvisioning, NaviampConnectRequestAccountTransfer("transfer").requiredCapability())
+    }
+
+    @Test fun accountTransferDocumentsWithoutSchemaVersionMatchLegacyFileImportsInBothDirections() {
+        val transfer = NaviampConnectAccountTransfer(app.naviamp.domain.settings.SettingsSyncDocument(), includeSettings = true)
+        val messages = listOf<NaviampConnectMessage>(
+            NaviampConnectCommandRequest(NaviampConnectOfferAccountTransfer("push", transfer)),
+            NaviampConnectAccountTransferPayload("pull", transfer),
+        )
+        for (message in messages) {
+            val wire = NaviampConnectWireCodec.encode(NaviampConnectEnvelope(1, "session", 1, message = message))
+            for ((version, payload) in listOf(2 to wire, 1 to wire.replace("\"schemaVersion\":2,", ""),
+                1 to wire.replace("\"schemaVersion\":2", "\"schemaVersion\":1"))) {
+                val decoded = NaviampConnectWireCodec.decode(payload).message
+                val document = when (decoded) {
+                    is NaviampConnectCommandRequest -> assertIs<NaviampConnectOfferAccountTransfer>(decoded.command).transfer.document
+                    else -> assertIs<NaviampConnectAccountTransferPayload>(decoded).transfer!!.document
+                }
+                assertEquals(version, document.schemaVersion)
+            }
+        }
+    }
+
     @Test
     fun legacyWelcomeAndSnapshotDoNotClaimStationSupport() {
         val welcome = NaviampConnectWelcome("session", 1, targetDevice(), emptySet(),
@@ -108,6 +144,67 @@ class NaviampConnectProtocolTest {
         }
         assertFailsWith<IllegalArgumentException> {
             NaviampConnectStationStart(sourceIdentity(), recipe.copy(artists = List(65) { SavedArtist("$it", "$it") }))
+        }
+    }
+
+    @Test fun accountTransferIsAdvertisedAdditivelyAndOlderWelcomesDoNotOfferIt() {
+        val welcome = NaviampConnectWelcome("session", 1, targetDevice(), emptySet(), snapshot(0),
+            accountTransferSupported = true)
+        val encoded = NaviampConnectWireCodec.encode(NaviampConnectEnvelope(1, "session", 1, message = welcome))
+        assertTrue((NaviampConnectWireCodec.decode(encoded).message as NaviampConnectWelcome).accountTransferSupported)
+        val legacy = encoded.replace(",\"accountTransferSupported\":true", "")
+        assertFalse((NaviampConnectWireCodec.decode(legacy).message as NaviampConnectWelcome).accountTransferSupported)
+    }
+
+    @Test fun accountTransferRoundTripsEveryAccountAndRedactsSecrets() {
+        val transfer = NaviampConnectAccountTransfer(
+            document = app.naviamp.domain.settings.SettingsSyncDocument(
+                updatedAtEpochMillis = 1L,
+                lastWriterDeviceId = "phone",
+                serverProfiles = listOf(
+                    app.naviamp.domain.settings.SettingsSyncServerProfile(
+                        id = "home", displayName = "Home", username = "ana", primaryUrl = "https://home.example"),
+                    app.naviamp.domain.settings.SettingsSyncServerProfile(
+                        id = "work", providerId = "jellyfin", displayName = "Work", username = "ana",
+                        primaryUrl = "https://work.example"),
+                ),
+            ),
+            credentials = listOf(
+                NaviampConnectAccountCredential("home", NaviampConnectCredentialKind.ApiKey, "key-123",
+                    headerSecrets = mapOf("X-Token" to "header-secret")),
+                NaviampConnectAccountCredential("work", NaviampConnectCredentialKind.Password, "pw-456"),
+            ),
+            activeProfileId = "home",
+            includeSettings = true,
+            skipped = listOf(NaviampConnectSkippedAccount("Office", "navidrome",
+                NaviampConnectAccountSkipReason.SetUpOnDevice)),
+        )
+        val offer = NaviampConnectEnvelope(1, "session", 2,
+            message = NaviampConnectCommandRequest(NaviampConnectOfferAccountTransfer("t-1", transfer)))
+        val decoded = NaviampConnectWireCodec.decode(NaviampConnectWireCodec.encode(offer))
+        assertEquals(offer, decoded)
+        val request = NaviampConnectEnvelope(1, "session", 3,
+            message = NaviampConnectCommandRequest(NaviampConnectRequestAccountTransfer("t-2", includeSettings = true)))
+        assertEquals(request, NaviampConnectWireCodec.decode(NaviampConnectWireCodec.encode(request)))
+        for (message in listOf(
+            NaviampConnectAccountTransferPayload("t-2", transfer),
+            NaviampConnectAccountTransferResult("t-1", listOf(
+                NaviampConnectAccountResult("Home", "navidrome", NaviampConnectAccountOutcome.Added)),
+                settingsApplied = true, activated = true),
+        )) {
+            val envelope = NaviampConnectEnvelope(1, "session", 4, message = message)
+            assertEquals(envelope, NaviampConnectWireCodec.decode(NaviampConnectWireCodec.encode(envelope)))
+        }
+        val printed = "$transfer ${transfer.credentials} ${NaviampConnectAccountTransferPayload("t", transfer)}"
+        listOf("key-123", "pw-456", "header-secret").forEach { secret ->
+            assertFalse(secret in printed, "Logs must never contain a transferred secret")
+        }
+        assertEquals(NaviampConnectCapability.ConnectionProvisioning,
+            NaviampConnectOfferAccountTransfer("t", transfer).requiredCapability())
+        assertEquals(NaviampConnectCapability.ConnectionProvisioning,
+            NaviampConnectRequestAccountTransfer("t").requiredCapability())
+        assertFailsWith<IllegalArgumentException> {
+            NaviampConnectAccountCredential("home", NaviampConnectCredentialKind.Password, " ")
         }
     }
 
