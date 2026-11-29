@@ -212,7 +212,7 @@ older peers remain compatible and use the target’s own profile. Playback profi
 
 ## Connect and offline recovery
 
-The 1.2.0 source adds QR pairing in Settings → Devices, alongside six-digit code entry.
+Since 1.2.0, QR pairing is available in Settings → Devices, alongside six-digit code entry.
 Android can scan with camera permission; Windows displays the QR and uses code entry. Both devices
 must be reachable. After connecting, choose accounts and optional portable settings to send or
 receive, play on the other device, or finish. Account transfer merges without deleting receiver
@@ -232,6 +232,22 @@ Offline Mode, or Android reporting no network, now opens offline content without
 Background reconnection respects Offline Mode and keeps downloaded playback running. With Offline
 Mode off, Windows startup or an unreachable server on an apparently connected network can still
 wait for provider timeouts before falling back. Download music before going offline.
+
+## Download and cache folders
+
+The 2.1.0 source adds custom folders in My → Settings → Downloads / Audio Cache → Location.
+Both use the selected folder directly; Navo does not append a subfolder. Choose different folders
+for downloads and audio cache. Existing locations stay unchanged until you choose another folder.
+
+Changing the download folder copies existing songs and retains their metadata before switching to
+the new location. Allow space for a second copy until the move completes. Changing the cache folder
+discards old cached audio instead. Cleanup only removes recorded Navo files, never unrelated music;
+locked or unavailable old files remain queued for later cleanup.
+
+Android uses the system folder picker and persistent access grants. The provider must support
+read/write access, seekable files and renaming; protected roots and some cloud/document providers
+are unsupported. Folder paths and grants stay device-local rather than syncing between devices.
+
 ## Playback and presentation
 
 Navo uses the BASS audio engine and combines its playback controls with a flexible shared UI:
@@ -273,10 +289,10 @@ settings, reconnect accounts and select download storage. Source package names a
 unchanged. Earlier local LeTalk builds using `cn.com.letalk.naviamp` have separate app/data/credential
 namespaces; the final ID does not migrate them automatically. The existing signing key can be reused.
 
-Local Navo development builds may display 2.12.x. The update checker will not offer a lower 1.x
-version; download the latest public 1.x release manually. On Windows, back up shared settings and
-uninstall the development installer before installing it under the same fork installer family.
-Android updates require the same signing key and a higher build code; build 69 can replace builds 65–68.
+Local Navo development builds may display 2.12.x. The update checker will not offer a lower-numbered
+public release; download the latest public release manually. On Windows, back up shared settings
+and uninstall the development installer before installing it under the same fork installer family.
+Android updates require the same signing key and a higher build code; build 70 can replace build 69 and earlier.
 
 `APPLICATION_NAME` defines Navo's product and package names; `APPLICATION_ID` and `RELEASE_REPOSITORY`
 retain its identity and update channel. Historical release notes and acceptance records describe
@@ -354,8 +370,8 @@ running apps and does not launch an older build when compilation fails.
 
 ### Release and verification guidance
 
-The [Navo 1.2.0 readiness record](docs/releases/v1.2.0-readiness.md) records release gates and
-distribution status. Fork packaging and enabled checks follow the [development workflow](docs/development-workflow.md).
+The [Navo 2.1.0 readiness record](docs/releases/v2.1.0-readiness.md) tracks release gates and
+publication status. Fork packaging and enabled checks follow the [development workflow](docs/development-workflow.md).
 
 Shared test guidance is documented in [Testing](docs/testing.md). The shared
 architecture and platform boundaries are documented in

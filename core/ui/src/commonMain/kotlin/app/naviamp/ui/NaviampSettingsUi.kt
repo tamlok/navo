@@ -2861,46 +2861,31 @@ private val DefaultNaviampLibraries = listOf(
 // Release notes stay in English and out of localized string resources.
 private val DefaultNaviampChangelog = listOf(
     NaviampChangelogSectionUi(
-        title = "Improvements",
+        title = "Features",
         entries = listOf(
-            "Connect devices from Settings → Devices with a QR code or the existing six-digit code. Android can scan; Windows displays the QR and uses code entry.",
-            "Send or receive selected accounts and optional portable settings between connected devices, with per-account results. Existing receiver accounts are merged, not deleted.",
-        ),
-    ),
-    NaviampChangelogSectionUi(
-        title = "Bug fixes",
-        entries = listOf(
-            "Verify new or changed Aurral companion sign-in before saving. Keep playback when editing the same provider, server, account and library folders; cancelling restores the editor and repeated errors scroll into view.",
-            "Close the connection editor when leaving its page and record connection-attempt diagnostics without credentials. The reported spontaneous reconnect remains under investigation.",
-            "Hide the mini-player heart when favorites are unavailable, including Internet Radio and empty playback.",
-            "Advertise Navo to standard Android music-app selectors and handle media-button intents through the existing playback session. Default-player selection remains manufacturer-controlled.",
+            "Choose separate download and audio-cache folders on Windows and Android from My → Settings. Both use the selected folder directly, without adding a subfolder.",
+            "Changing the download folder moves existing songs and retains their metadata. Changing the cache folder clears old cached audio instead; unrelated files are left alone.",
+            "On Android, select a supported folder with the system picker and grant persistent access. Folder choices stay on this device rather than syncing to other devices.",
         ),
     ),
     NaviampChangelogSectionUi(
         title = "Upgrade notes",
         entries = listOf(
-            "No special installation steps are required from Navo 1.1.1. Settings, accounts, playlist bookmarks and generated-station sync schema 2 are retained.",
-            "Update both devices to 1.2.0 for QR pairing and full account transfer. Existing trusted pairings remain supported; older peers keep code entry and single-account sign-in.",
-            "Transfers use passwords or API keys, not session tokens. Supply a password when requested; certificate-file accounts need setup on the receiving device. Device-local settings stay local.",
-            "Show a code or QR only to a device you trust: it authorizes connection, and trusted devices can apply account setup without another receiver approval. Links opened from another app require confirmation before pairing.",
-            "After an Android reinstall, backup restore or device transfer, use a fresh code if trust is lost and forget obsolete duplicate device entries.",
-            "Local Navo 2.12.x development installs need a manual 1.x download. On Windows, back up settings and uninstall the development installer first. Android build 69 updates builds 65–68 with the same signing key.",
+            "No special installation steps are required from Navo 1.2.0. Accounts, settings, playlists and existing downloads are retained; the storage database upgrades automatically. Settings sync remains schema 2.",
+            "Existing storage locations do not change on upgrade. Choose a new location explicitly, and use different folders for downloads and audio cache.",
+            "Moving downloads temporarily requires space for a second copy. Original files remain until the move succeeds; locked or unavailable old files stay queued for later cleanup.",
+            "Local Navo 2.12.x development installs need a manual 2.1.0 download. On Windows, back up settings and uninstall the development installer first. Android build 70 updates build 69 and earlier with the same signing key.",
         ),
     ),
     NaviampChangelogSectionUi(
         title = "Known issues",
         entries = listOf(
-            "Connect remains beta and requires reachable devices. On Android, reopen Connect a device if Nearby misses a newly displayed code; QR pairing is unaffected. Hands-on camera scanning is not yet acceptance-verified; use code entry if unavailable.",
+            "Custom Android storage requires read/write access, seekable files and renaming. Protected storage roots and some cloud or document providers are unsupported.",
+            "Connect remains beta and requires reachable devices. On Android, reopen Connect a device if Nearby misses a newly displayed code. Hands-on camera scanning is not yet acceptance-verified; use code entry if unavailable.",
             "Only Windows x64 and Android 8.0 or newer (API 26) packages are released. No Navo store listing, macOS, Linux, iOS or Apple TV download is included. Windows downloads are not publisher-signed and may show a security warning.",
             "With Offline Mode off, Windows startup or an unreachable server on an apparently connected network can still wait for provider timeouts before offline fallback.",
             "Cast needs compatible online media and a reachable receiver. Vehicle integration depends on the head unit; physical vehicle acceptance is not established by emulator checks.",
             "Some playlist-dialog status lines and Android notification-channel labels remain in English.",
-        ),
-    ),
-    NaviampChangelogSectionUi(
-        title = "Thanks",
-        entries = listOf(
-            "Thanks to @ursasmar for reporting and implementing the upstream Connect, account-transfer and connection-editor/Aurral changes, and for testing their shared flows and Android code/link setup.",
         ),
     ),
 )
