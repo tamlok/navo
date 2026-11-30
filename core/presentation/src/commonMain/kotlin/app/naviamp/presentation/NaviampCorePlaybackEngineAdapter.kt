@@ -415,7 +415,7 @@ class NaviampCorePlaybackEngineAdapter(
         }
         if (!preservePreparedTransition) clearPreparedTransition()
         cancelAudioPrefetch()
-        startCurrent(startPositionSeconds = null, stopCurrentPlayback = !preservePreparedTransition)
+        startCurrent(startPositionSeconds = null, retireCurrentPlayback = !preservePreparedTransition)
     }
 
     override fun applyRepeatMode(mode: RepeatMode) {
@@ -482,7 +482,7 @@ class NaviampCorePlaybackEngineAdapter(
         pauseWhenStarted: Boolean = false,
         recoveryLocalAudio: PlaybackLocalAudio? = null,
         recoveryQuality: StreamQuality? = null,
-        stopCurrentPlayback: Boolean = false,
+        retireCurrentPlayback: Boolean = false,
     ) {
         val track = queue.current ?: return
         cancelLyricsPrefetch()
@@ -495,12 +495,19 @@ class NaviampCorePlaybackEngineAdapter(
         val requestGeneration = ++generation
         val preparedNextInvalidation = preparedNextBarrier.currentInvalidation()
         resolutionJob?.cancel()
-        // Invalidate callbacks first, then stop before a dispatcher can start the next stream inline.
-        // Automatic advance retains the prepared transition and never takes this manual-skip path.
-        if (stopCurrentPlayback) engine.stop()
+        // Retire outgoing audio before an eager dispatcher can start its replacement, without
+        // a terminal Stop/focus handoff. Automatic advance keeps its prepared transition.
+        if (retireCurrentPlayback) {
+            engine.stopForTransition()
+            playbackState = PlaybackState.Loading
+            observer?.onStateChanged(playbackState)
+            if (requestGeneration != generation) return
+            observer?.onProgressChanged(PlaybackProgress.Unknown)
+            if (requestGeneration != generation) return
+        }
         if (deferredStart) {
             deferredStart = false
-            if (!pauseWhenStarted) {
+            if (!pauseWhenStarted && !retireCurrentPlayback) {
                 // Explicit Play ends the pause even while resolving the stream. A new seek
                 // must replace that pending start, not restore the previous pause intent.
                 playbackState = PlaybackState.Loading

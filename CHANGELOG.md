@@ -7,6 +7,7 @@ Release changes are grouped into user-facing Features, Bug Fixes, and deployment
 ### Bug fixes
 
 - Keep the audio-focus request across explicit Pause while releasing the playback wake lock. Stop, completion, errors and permanent focus loss still yield focus; an explicit pause does not automatically resume.
+- Keep manual Next/Previous and queue jumps in a Loading transition instead of stopping the playback session and giving up audio focus while the next stream is resolved. Explicit Stop and stream failures remain terminal.
 
 ### Diagnostics
 

@@ -1987,7 +1987,7 @@ class NaviampCorePlaybackEngineAdapterTest {
     @Test
     fun immediateNextResolutionIsNotStoppedAfterItStarts() = runTest(UnconfinedTestDispatcher()) {
         val provider = FakeCoreMediaProvider()
-        val engine = RecordingPlaybackEngine().apply { recordStopEvents = true }
+        val engine = RecordingPlaybackEngine()
         val adapter = NaviampCorePlaybackEngineAdapter(
             scope = this, engine = engine,
             providerSource = NaviampCoreMediaProviderSource { provider },
@@ -2001,7 +2001,9 @@ class NaviampCorePlaybackEngineAdapterTest {
         adapter.applyNavigation(PlaybackQueueNavigationCommand.Next)
         advanceUntilIdle()
 
-        assertEquals(listOf("clear", "stop", "play:next"), engine.events)
+        assertEquals("next", engine.request?.mediaId, "Retirement must not stop the replacement after inline play")
+        assertEquals(1, engine.transitionStops)
+        assertEquals(0, engine.stopCalls)
         adapter.stop()
     }
 
@@ -2034,33 +2036,106 @@ class NaviampCorePlaybackEngineAdapterTest {
     }
 
     @Test
-    fun manualNextSilencesTheOldStreamBeforeASlowNextStreamResolves() = runTest {
-        val base = FakeCoreMediaProvider()
-        val provider = object : MediaProvider by base {
-            override suspend fun streamUrl(request: app.naviamp.domain.StreamRequest): String {
-                if (request.trackId.value == "b") kotlinx.coroutines.delay(5_000)
-                return base.streamUrl(request)
+    fun manualSkipsRetireAudioAndPublishLoadingWhileResolving() = runTest {
+        for (command in listOf(PlaybackQueueNavigationCommand.Next, PlaybackQueueNavigationCommand.Previous)) {
+            val base = FakeCoreMediaProvider()
+            val provider = object : MediaProvider by base {
+                override suspend fun streamUrl(request: app.naviamp.domain.StreamRequest): String {
+                    if (request.trackId.value == "b") kotlinx.coroutines.delay(5_000)
+                    return base.streamUrl(request)
+                }
             }
+            val engine = RecordingPlaybackEngine()
+            val adapter = NaviampCorePlaybackEngineAdapter(this, engine, NaviampCoreMediaProviderSource { provider }, { PlaybackSettings() })
+            val states = mutableListOf<PlaybackState>()
+            val progress = mutableListOf<PlaybackProgress>()
+            adapter.attach(object : NaviampCorePlaybackObserver {
+                override fun onStateChanged(state: PlaybackState) { states += state }
+                override fun onProgressChanged(value: PlaybackProgress) { progress += value }
+                override fun onMetadataChanged(metadata: PlaybackStreamMetadata) = Unit
+            })
+            val b = base.track.copy(id = TrackId("b"), title = "B")
+            val previous = command == PlaybackQueueNavigationCommand.Previous
+            val queue = PlaybackQueue(if (previous) listOf(b, base.track) else listOf(base.track, b), if (previous) 1 else 0)
+            adapter.playQueueSelection(queue, queue.currentIndex)
+            advanceUntilIdle()
+
+            adapter.applyNavigation(command)
+
+            assertEquals(PlaybackState.Loading, states.last(), "The pending selection must be visible before resolution runs")
+            assertEquals(PlaybackProgress.Unknown, progress.last())
+            assertEquals(null, engine.request, "Old audio must already be silent")
+            assertEquals(1, engine.transitionStops)
+            assertEquals(0, engine.stopCalls)
+            runCurrent()
+            assertEquals(listOf("core-track"), engine.requests.map { it.mediaId })
+            assertEquals(PlaybackState.Loading, states.last())
+            advanceUntilIdle()
+            assertEquals("b", engine.request?.mediaId)
+            assertEquals(PlaybackState.Playing, states.last())
+            assertFalse(PlaybackState.Stopped in states)
+            adapter.stop()
         }
+    }
+
+    @Test
+    fun cancellingOrFailingAManualTransitionStillEndsPlayback() = runTest {
+        for (cancel in listOf(false, true)) {
+            val base = FakeCoreMediaProvider()
+            val provider = object : MediaProvider by base {
+                override suspend fun streamUrl(request: app.naviamp.domain.StreamRequest): String {
+                    if (request.trackId.value == "b") {
+                        kotlinx.coroutines.delay(5_000)
+                        error("unavailable stream")
+                    }
+                    return base.streamUrl(request)
+                }
+            }
+            val engine = RecordingPlaybackEngine()
+            val adapter = NaviampCorePlaybackEngineAdapter(this, engine, NaviampCoreMediaProviderSource { provider }, { PlaybackSettings() })
+            val states = mutableListOf<PlaybackState>()
+            adapter.attach(object : NaviampCorePlaybackObserver {
+                override fun onStateChanged(state: PlaybackState) { states += state }
+                override fun onProgressChanged(progress: PlaybackProgress) = Unit
+                override fun onMetadataChanged(metadata: PlaybackStreamMetadata) = Unit
+            })
+            val b = base.track.copy(id = TrackId("b"))
+            adapter.playQueueSelection(PlaybackQueue(listOf(base.track, b), 0), 0)
+            advanceUntilIdle()
+            adapter.applyNavigation(PlaybackQueueNavigationCommand.Next)
+            runCurrent()
+            assertEquals(PlaybackState.Loading, states.last())
+            if (cancel) adapter.stop()
+            advanceUntilIdle()
+            if (cancel) assertEquals(PlaybackState.Stopped, states.last()) else assertTrue(states.last() is PlaybackState.Error)
+            assertEquals(1, engine.stopCalls)
+            assertEquals(null, engine.request)
+            assertEquals(listOf("core-track"), engine.requests.map { it.mediaId })
+            adapter.stop()
+        }
+    }
+
+    @Test
+    fun stopFromTheLoadingObserverDoesNotLaunchAReplacement() = runTest {
+        val provider = FakeCoreMediaProvider()
         val engine = RecordingPlaybackEngine()
-        val adapter = NaviampCorePlaybackEngineAdapter(
-            scope = this, engine = engine,
-            providerSource = NaviampCoreMediaProviderSource { provider },
-            settings = { PlaybackSettings() },
-        )
-        val b = base.track.copy(id = TrackId("b"), title = "B")
-        adapter.playQueueSelection(PlaybackQueue(listOf(base.track, b), 0), 0)
+        val adapter = NaviampCorePlaybackEngineAdapter(this, engine, NaviampCoreMediaProviderSource { provider }, { PlaybackSettings() })
+        adapter.playQueueSelection(PlaybackQueue(listOf(provider.track, provider.track.copy(id = TrackId("next"))), 0), 0)
         advanceUntilIdle()
-        val stopsBefore = engine.stopCalls
-
+        val states = mutableListOf<PlaybackState>()
+        adapter.attach(object : NaviampCorePlaybackObserver {
+            override fun onStateChanged(state: PlaybackState) {
+                states += state
+                if (state == PlaybackState.Loading) adapter.stop()
+            }
+            override fun onProgressChanged(progress: PlaybackProgress) = Unit
+            override fun onMetadataChanged(metadata: PlaybackStreamMetadata) = Unit
+        })
         adapter.applyNavigation(PlaybackQueueNavigationCommand.Next)
-        runCurrent()
-
-        assertEquals(stopsBefore + 1, engine.stopCalls, "old stream must be silenced while B resolves")
-        assertEquals(listOf("core-track"), engine.requests.map { it.mediaId })
         advanceUntilIdle()
-        assertEquals("b", engine.request?.mediaId)
-        adapter.stop()
+        assertEquals(PlaybackState.Stopped, states.last())
+        assertEquals(listOf("core-track"), engine.requests.map { it.mediaId })
+        assertEquals(null, engine.request)
     }
 
     @Test
@@ -2798,12 +2873,12 @@ private class RecordingPlaybackEngine :
     val seeks = mutableListOf<Double>()
     var pauseCalls = 0
     var stopCalls = 0
+    var transitionStops = 0
     private var stateCallback: ((PlaybackState) -> Unit)? = null
     private var progressCallback: ((PlaybackProgress) -> Unit)? = null
     private var downloadFallbackListener: (() -> Unit)? = null
     var visualizerReads = 0
     var recordCertificatePolicy = false
-    var recordStopEvents = false
     val events = mutableListOf<String>()
 
     override fun play(
@@ -2833,9 +2908,15 @@ private class RecordingPlaybackEngine :
     override fun setVolume(percent: Int) { appliedVolume = percent }
     override fun stop() {
         stopCalls++
-        if (recordStopEvents) events += "stop"
+        request = null
         progressCallback?.invoke(PlaybackProgress.Unknown)
         stateCallback?.invoke(PlaybackState.Stopped)
+    }
+    override fun stopForTransition() {
+        transitionStops++
+        request = null
+        stateCallback?.invoke(PlaybackState.Loading)
+        progressCallback?.invoke(PlaybackProgress.Unknown)
     }
     override fun setNetworkCertificateVerification(enabled: Boolean) {
         if (recordCertificatePolicy) events += "verify:$enabled"

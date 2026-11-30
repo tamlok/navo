@@ -191,6 +191,49 @@ class CoreBassPreviewPlaybackTest {
         assertTrue(focus.abandoned > beforeRelease)
         assertFalse(wake.isHeld)
     }
+
+    @Test fun mainTrackTransitionRetiresAudioWithoutStopOrFocusHandoff() = runTest {
+        for (finishReplacement in listOf(false, true)) {
+            val bass = PreviewBackend()
+            val focus = PreviewFocus()
+            val wake = PreviewWakeLock()
+            val engine = FocusedBassPlaybackEngine(bass, PreviewRuntime, focus, wake)
+            val states = mutableListOf<PlaybackState>()
+            val progress = mutableListOf<PlaybackProgress>()
+            engine.play(backgroundScope, PlaybackRequest("file://first"), states::add, progress::add)
+            runCurrent()
+            assertEquals(PlaybackState.Playing, states.last())
+            val oldEnd = bass.ends.getValue(1)
+            states.clear()
+
+            engine.stopForTransition()
+
+            assertEquals(listOf<PlaybackState>(PlaybackState.Loading), states)
+            assertEquals(PlaybackProgress.Unknown, progress.last())
+            assertTrue(1 in bass.freed, "Outgoing audio must be retired before resolving another track")
+            assertEquals(0, focus.abandoned)
+            assertTrue(wake.isHeld)
+            oldEnd(BassStreamHandle(1))
+            runCurrent()
+            assertEquals(listOf<PlaybackState>(PlaybackState.Loading), states)
+            assertEquals(0, focus.abandoned, "An obsolete end callback must not yield the retained focus")
+
+            if (finishReplacement) {
+                engine.play(backgroundScope, PlaybackRequest("file://second"), states::add, progress::add)
+                runCurrent()
+                assertEquals(PlaybackState.Playing, states.last())
+                assertEquals(BassActiveState.Playing, bass.states[2])
+                assertFalse(PlaybackState.Stopped in states)
+                assertEquals(1, focus.requests)
+                assertEquals(0, focus.abandoned)
+            }
+            engine.stop()
+            assertEquals(PlaybackState.Stopped, states.last(), "A real Stop must still end a pending transition")
+            assertTrue(focus.abandoned > 0)
+            assertFalse(wake.isHeld)
+            engine.release()
+        }
+    }
 }
 
 private object PreviewRuntime : BassPlaybackEngineRuntime {

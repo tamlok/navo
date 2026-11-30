@@ -89,5 +89,6 @@ private class ClockEngine(private val now: () -> Double) : ReleasablePlaybackEng
     override fun seek(positionSeconds: Double) { base = positionSeconds; started = now() }
     override fun setVolume(percent: Int) = Unit
     override fun stop() { job?.cancel(); job = null; paused = true; state(PlaybackState.Stopped) }
+    override fun stopForTransition() { job?.cancel(); job = null; paused = true; state(PlaybackState.Loading) }
     override fun release() { stop() }
 }

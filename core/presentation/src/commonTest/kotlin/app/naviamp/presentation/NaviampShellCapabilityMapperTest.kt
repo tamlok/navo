@@ -141,6 +141,7 @@ private object TestPlaybackEngine : PlaybackEngine, EqualizerPlaybackEngine {
     override fun pause() = Unit
     override fun resume() = Unit
     override fun stop() = Unit
+    override fun stopForTransition() = Unit
     override fun seek(positionSeconds: Double) = Unit
     override fun setVolume(percent: Int) = Unit
     override fun setEqualizer(settings: EqualizerSettings) = Unit

@@ -106,5 +106,10 @@ private class ConcurrentProgressEngine : PlaybackEngine {
         progress?.invoke(PlaybackProgress.Unknown)
         state?.invoke(PlaybackState.Stopped)
     }
+    override fun stopForTransition() {
+        request = null
+        state?.invoke(PlaybackState.Loading)
+        progress?.invoke(PlaybackProgress.Unknown)
+    }
     fun emitProgress(value: PlaybackProgress) { progress?.invoke(value) }
 }

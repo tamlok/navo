@@ -367,6 +367,7 @@ class PlaybackSettingsTest {
         override fun seek(positionSeconds: Double) = Unit
         override fun setVolume(percent: Int) = Unit
         override fun stop() = Unit
+        override fun stopForTransition() = Unit
 
         override fun setStereoDownmixEnabled(enabled: Boolean) {
             stereoDownmixEnabled = enabled

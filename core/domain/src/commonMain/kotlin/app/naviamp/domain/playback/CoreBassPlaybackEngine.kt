@@ -428,13 +428,26 @@ open class CoreBassPlaybackEngine(
         }
     }
 
+    override fun stopForTransition() {
+        retireMainPlayback()
+        execution.clearRequest()
+        // Keep the logical observer until replacement or a genuine Stop. Native work has already
+        // been invalidated; retirement itself is not a terminal event and must not yield focus.
+        execution.publishState(PlaybackState.Loading)
+        execution.publishProgress(PlaybackProgress.Unknown)
+    }
+
     override open fun stop() {
         stopPreview()
-        freePreparedStream()
-        stopActiveStream()
+        retireMainPlayback()
         execution.publishProgress(PlaybackProgress.Unknown)
         execution.publishState(PlaybackState.Stopped)
         execution.clear()
+    }
+
+    private fun retireMainPlayback() {
+        freePreparedStream()
+        stopActiveStream()
         currentScope = null
         lastProgress = PlaybackProgress.Unknown
     }

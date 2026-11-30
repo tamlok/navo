@@ -30,6 +30,13 @@ interface PlaybackEngine {
 
     fun setVolume(percent: Int)
 
+    /**
+     * Retire the main stream and prepared-next work before resolving a replacement, without
+     * ending session/output ownership. Publish Loading rather than Stopped; a later stop()
+     * must still terminate the pending transition. Independent previews have their own lifecycle.
+     */
+    fun stopForTransition()
+
     fun stop()
 }
 

@@ -467,6 +467,11 @@ private class UndoNativeEngine : app.naviamp.domain.playback.PlaybackEngine {
     override fun seek(positionSeconds: Double) = Unit
     override fun setVolume(percent: Int) = Unit
     override fun stop() { stops += 1 }
+    override fun stopForTransition() {
+        lastProgress = null
+        state?.invoke(PlaybackState.Loading)
+        progress?.invoke(PlaybackProgress.Unknown)
+    }
     private var lastProgress: PlaybackProgress? = null
     private var playScope: kotlinx.coroutines.CoroutineScope? = null
     fun emitProgress(value: PlaybackProgress) {

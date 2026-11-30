@@ -240,4 +240,8 @@ private class AlbumProfileProbeEngine : QueueAwarePlaybackEngine {
     override fun seek(positionSeconds: Double) = Unit
     override fun setVolume(percent: Int) = Unit
     override fun stop() = Unit
+    override fun stopForTransition() {
+        if (::state.isInitialized) state(PlaybackState.Loading)
+        if (::progress.isInitialized) progress(PlaybackProgress.Unknown)
+    }
 }

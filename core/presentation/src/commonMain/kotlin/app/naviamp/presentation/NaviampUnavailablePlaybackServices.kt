@@ -68,6 +68,7 @@ object UnavailableNaviampPlaybackEngine : PlaybackEngine {
     override fun seek(positionSeconds: Double) = Unit
     override fun setVolume(percent: Int) = Unit
     override fun stop() = Unit
+    override fun stopForTransition() = Unit
 }
 
 private object UnavailableNaviampCorePlaybackEffects : NaviampCorePlaybackEffectPort {

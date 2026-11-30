@@ -72,8 +72,16 @@ Explicit pause keeps the existing audio-focus request while releasing the playba
 Resuming a retained request preserves any active navigation duck until focus is regained. Stop,
 active preview stop, engine release, completion, errors, and permanent focus loss still yield focus;
 explicit pause and permanent loss do not permit automatic resumption. Track completion still releases
-focus before advancing, as before. This corrects the former Pause-as-Stop focus lifecycle, but requires
-vehicle testing before it can be called a BYD steering-wheel fix.
+focus before advancing, as before. The pause/resume correction was confirmed on a BYD DiLink5.0
+head unit running Android 12/API 32; that does not establish support for other vehicle firmware.
+
+Manual Next/Previous and queue jumps retire the outgoing main stream and prepared work without a
+terminal Stop or audio-focus handoff. Core publishes Loading immediately while resolving the new
+stream, and keeps the existing media session active. Old audio is still silenced promptly; this is
+not a promise of zero network buffering. A real Stop during resolution cancels the replacement,
+and a failed replacement remains a terminal error. Automatic/gapless advancement and genuine
+natural completion keep their existing behavior. An already-admitted native completion or failure
+is not retroactively cancelled by a manual skip. The manual-transition change still needs a car retest.
 
 ### APK-only media-input diagnostics
 
@@ -104,7 +112,7 @@ Position-only session publications do not consume history. Restarting the proces
 The export includes only fixed app/OS/device-model facts and typed input/session facts: no server URL,
 credentials, song metadata, intent extras, typed characters, serial number, fingerprint or filesystem path.
 The capture layer does not consume/remap keys or change transport commands, and requests no additional
-permissions. Current test builds also include the shared pause-focus lifecycle correction described above.
+permissions. Current test builds also include the shared pause and track-transition corrections described above.
 
 Missing events mean no matching callback was recorded in the retained interval; they do not identify
 which OEM component received a button. The debug package differs from the release, so a successful

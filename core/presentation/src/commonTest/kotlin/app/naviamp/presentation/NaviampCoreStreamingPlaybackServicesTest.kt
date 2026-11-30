@@ -91,6 +91,7 @@ private class RecordingStreamingEngine : PlaybackEngine, QueueAwarePlaybackEngin
     override fun seek(positionSeconds: Double) = Unit
     override fun setVolume(percent: Int) { volumePercent = percent }
     override fun stop() = Unit
+    override fun stopForTransition() = Unit
     override fun setCrossfadeDuration(seconds: Int) { crossfadeSeconds = seconds }
     override fun prepareNext(request: PlaybackRequest) = Unit
     override fun clearPreparedNext() = Unit
