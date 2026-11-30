@@ -1,5 +1,6 @@
 package app.naviamp.ui
 
+import app.naviamp.ui.generated.resources.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -9,7 +10,7 @@ class NaviampActionCatalogTest {
         fun actions(available: Boolean, live: Boolean = false) = nowPlayingTrackMenuActions(
             visualizerAvailable = false, isLive = live, hasDetails = false,
             canAddToPlaylist = false, canSaveQueueAsPlaylist = false, canEmptyQueue = false,
-            sleepTimer = NaviampSleepTimerUi(), canStartRadio = available,
+            sleepTimerLabel = null, canStartRadio = available,
         ).map { it.action }
         assertEquals(true, NaviampAction.StartTrackRadio in actions(true))
         assertEquals(false, NaviampAction.StartTrackRadio in actions(false))
@@ -21,7 +22,7 @@ class NaviampActionCatalogTest {
         fun actions(available: Boolean, live: Boolean = false) = nowPlayingTrackMenuActions(
             visualizerAvailable = false, isLive = live, hasDetails = false,
             canAddToPlaylist = false, canSaveQueueAsPlaylist = false, canEmptyQueue = false,
-            sleepTimer = NaviampSleepTimerUi(), canPlaySomethingNew = available,
+            sleepTimerLabel = null, canPlaySomethingNew = available,
         ).map { it.action }
         assertEquals(true, NaviampAction.PlaySomethingNew in actions(true))
         assertEquals(true, NaviampAction.PlaySomethingNew in actions(true, live = true))
@@ -59,6 +60,7 @@ class NaviampActionCatalogTest {
             ),
             actions.map { it.action },
         )
+        assertEquals(NaviampLabel.Resource(Res.string.tv_start_radio), actions.first { it.action == NaviampAction.StartTrackRadio }.label)
     }
 
     @Test
@@ -72,6 +74,7 @@ class NaviampActionCatalogTest {
             listOf(NaviampAction.StartAlbumRadio, NaviampAction.ToggleFavorite),
             actions.map { it.action },
         )
+        assertEquals(NaviampLabel.Resource(Res.string.tv_start_radio), actions.first().label)
     }
 
     @Test
@@ -96,6 +99,7 @@ class NaviampActionCatalogTest {
             ),
             actions.map { it.action },
         )
+        assertEquals(NaviampLabel.Resource(Res.string.playlist_item_unfavorite), actions.first { it.action == NaviampAction.ToggleFavorite }.label)
     }
 
     @Test
@@ -152,4 +156,12 @@ class NaviampActionCatalogTest {
         )
     }
 
+    @Test
+    fun keepDownloadedPlaylistActionReflectsCurrentPolicy() {
+        val inactive = playlistRowActions(canKeepDownloaded = true).single()
+        val active = playlistRowActions(canKeepDownloaded = true, keepDownloadedActive = true).single()
+
+        assertEquals(NaviampLabel.Resource(Res.string.download_keep_collection), inactive.label)
+        assertEquals(NaviampLabel.Resource(Res.string.download_stop_keeping_collection), active.label)
+    }
 }

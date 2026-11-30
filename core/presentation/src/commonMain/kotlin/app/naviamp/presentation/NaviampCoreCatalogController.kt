@@ -14,7 +14,8 @@ import app.naviamp.domain.provider.MediaProvider
 import app.naviamp.domain.provider.AlphabeticalLibraryKind
 import app.naviamp.domain.provider.MediaSearchResults
 import app.naviamp.domain.provider.MaximumMediaPageSize
-import app.naviamp.domain.provider.SearchDisconnectedStatus
+import app.naviamp.domain.provider.SearchStatus
+import app.naviamp.ui.NaviampLibraryStatus
 import app.naviamp.domain.provider.normalizedSearchQuery
 import app.naviamp.domain.provider.searchResultsUpdate
 import app.naviamp.domain.cache.LocalLibraryIndexRepository
@@ -380,17 +381,17 @@ class NaviampCoreCatalogController(
         }
         if (provider == null) {
             searchFailure = null
-            publishSearch(MediaSearchResults(), SearchDisconnectedStatus, searching = false, provider = null)
+            publishSearch(MediaSearchResults(), SearchStatus.Disconnected, searching = false, provider = null)
             return
         }
         val request = FailedCatalogRequest(provider, favoritesScope(provider), query, false)
         fun current() = generation == searchGeneration && request.isCurrent(stateStore.state.value.shell.search.query, false)
         searchLoadingGeneration = generation
-        updateSearchState { it.copy(searching = true, status = "Searching...") }
+        updateSearchState { it.copy(searching = true, status = SearchStatus.Searching) }
         try {
             val update = searchResultsUpdate(normalized) { searchQuery, limit -> provider.search(searchQuery, limit) }
             if (!current()) return
-            searchFailure = request.takeIf { update.failed }
+            searchFailure = request.takeIf { update.status is SearchStatus.Failed }
             publishSearch(update.results, update.status, searching = false, provider = provider)
         } finally {
             if (searchLoadingGeneration == generation) searchLoadingGeneration = null
@@ -625,8 +626,8 @@ class NaviampCoreCatalogController(
     suspend fun syncSmartPlaylistPreview(onProgress: suspend (app.naviamp.domain.library.LibrarySyncProgress) -> Unit) =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             fullIndexRefreshMutex.withLock {
-                val provider = providerSource.current() ?: throw IllegalStateException(SearchDisconnectedStatus)
-                val sourceId = activeLibrarySourceId() ?: throw IllegalStateException(SearchDisconnectedStatus)
+                val provider = providerSource.current() ?: throw IllegalStateException(NoLibraryConnection)
+                val sourceId = activeLibrarySourceId() ?: throw IllegalStateException(NoLibraryConnection)
                 val repository = checkNotNull(libraryIndex)
                 app.naviamp.domain.library.syncSmartPlaylistPreviewTracks(sourceId, provider, repository) { progress ->
                     if (!providerSource.isCurrent(provider) || activeLibrarySourceId() != sourceId) {
@@ -648,8 +649,8 @@ class NaviampCoreCatalogController(
             refreshAfterConnection()
             return@withLock
         }
-        val provider = providerSource.current() ?: throw IllegalStateException(SearchDisconnectedStatus)
-        val sourceId = activeLibrarySourceId() ?: throw IllegalStateException(SearchDisconnectedStatus)
+        val provider = providerSource.current() ?: throw IllegalStateException(NoLibraryConnection)
+        val sourceId = activeLibrarySourceId() ?: throw IllegalStateException(NoLibraryConnection)
         fun requireCurrentSource() {
             if (!providerSource.isCurrent(provider) || activeLibrarySourceId() != sourceId) {
                 throw CancellationException("Library source changed during index refresh")
@@ -704,7 +705,7 @@ class NaviampCoreCatalogController(
         when {
             scan?.scanning == true -> publishLibraryStatus(
                 NaviampLibraryView.Artists,
-                "Navidrome is scanning. Refresh library after the scan finishes.",
+                NaviampLibraryStatus.Scanning,
                 loading = false,
             )
             scanSignature != null && previousSignature == null -> {
@@ -731,7 +732,7 @@ class NaviampCoreCatalogController(
         load.scope = favoritesScope(provider)
         fun current() = isCurrentLibraryLoad(load, generation, sourceKey) && sourceId == activeLibrarySourceId()
         load.loadingGeneration = generation
-        publishLibraryStatus(view, "Refreshing libraryâ€¦", loading = true)
+        publishLibraryStatus(view, NaviampLibraryStatus.Refreshing, loading = true)
         var catalogLoaded = false
         try {
             val artists = provider.loadCompleteArtistLibrary()
@@ -753,7 +754,7 @@ class NaviampCoreCatalogController(
         } catch (cause: Exception) {
             if (current()) {
                 if (!catalogLoaded) load.failure = libraryFailure(view, provider)
-                publishLibraryStatus(view, cause.message ?: "Could not load library.", loading = false)
+                publishLibraryStatus(view, NaviampLibraryStatus.LoadFailed(cause.message), loading = false)
             }
         } finally {
             if (current()) {
@@ -1128,7 +1129,7 @@ class NaviampCoreCatalogController(
     ): Boolean {
         val provider = providerSource.current()
         if (provider == null) {
-            publishLibraryStatus(view, SearchDisconnectedStatus, loading = false)
+            publishLibraryStatus(view, NaviampLibraryStatus.Disconnected, loading = false)
             return false
         }
         val load = libraryLoads.getValue(view)
@@ -1138,7 +1139,7 @@ class NaviampCoreCatalogController(
         val query = queryOverride ?: stateStore.state.value.shell.library.catalog(view).query
         load.loadingGeneration = generation
         if (query.isBlank()) {
-            publishLibraryStatus(view, "Loading library...", loading = true)
+            publishLibraryStatus(view, NaviampLibraryStatus.Loading, loading = true)
         } else {
             updateLibraryCatalog(view) { it.copy(searching = true, syncStatus = NaviampLibrarySyncStatusUi()) }
         }
@@ -1236,13 +1237,13 @@ class NaviampCoreCatalogController(
             }
             if (isCurrentLibraryLoad(load, generation, sourceKey)) {
                 load.failure = libraryFailure(view, provider)
-                publishLibraryStatus(view, cause.message ?: "Could not load library.", loading = false)
+                publishLibraryStatus(view, NaviampLibraryStatus.LoadFailed(cause.message), loading = false)
             }
         }
         if (generation == load.generation) {
             load.loadingGeneration = null
             val currentStatus = stateStore.state.value.shell.library.catalog(view).syncStatus.message
-            if (currentStatus == "Loading library...") publishLibraryStatus(view, null, loading = false)
+            if (currentStatus == NaviampLibraryStatus.Loading) publishLibraryStatus(view, null, loading = false)
         }
         return result.getOrNull()?.first == true && isCurrentLibraryLoad(load, generation, sourceKey)
     }
@@ -1267,7 +1268,7 @@ class NaviampCoreCatalogController(
 
     private fun publishSearch(
         results: MediaSearchResults,
-        status: String?,
+        status: SearchStatus?,
         searching: Boolean,
         provider: MediaProvider?,
     ) {
@@ -1433,7 +1434,7 @@ class NaviampCoreCatalogController(
         reprojectFavorites(NaviampLibraryView.Albums, provider)
     }
 
-    private fun publishLibraryStatus(view: NaviampLibraryView, message: String?, loading: Boolean) {
+    private fun publishLibraryStatus(view: NaviampLibraryView, message: NaviampLibraryStatus?, loading: Boolean) {
         updateLibraryCatalog(view) { catalog ->
             catalog.copy(searching = false, syncStatus = NaviampLibrarySyncStatusUi(message = message, isSyncing = loading))
         }
@@ -1600,3 +1601,6 @@ internal suspend fun MediaProvider.loadCompleteArtistLibrary(
 }
 
 private const val MaximumCachedLibraryArtists = 100_000
+
+/** Internal reason a library refresh cannot run; it is never shown to the user. */
+private const val NoLibraryConnection = "No active library connection."

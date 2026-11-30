@@ -6,17 +6,11 @@ import app.naviamp.domain.app.NaviampRoute
 import kotlinx.coroutines.CancellationException
 import app.naviamp.app.NaviampDownloadJobController
 import app.naviamp.app.NaviampKeepDownloadedToggleResult
-import app.naviamp.app.downloadsDeletedStatus
-import app.naviamp.app.downloadsRefreshStatus
-import app.naviamp.app.keepDownloadedDisabledStatus
-import app.naviamp.app.keepDownloadedErrorStatus
-import app.naviamp.app.keepDownloadedRefreshErrorStatus
 import app.naviamp.app.naviampDownloadPreflightStatus
 import app.naviamp.app.naviampKeepDownloadedFavoritesPolicy
 import app.naviamp.app.naviampKeepDownloadedPlaylistPolicy
 import app.naviamp.app.naviampKeepDownloadedAlbumPolicy
 import app.naviamp.app.naviampKeepDownloadedArtistPolicy
-import app.naviamp.app.noTracksToDownloadStatus
 import app.naviamp.domain.Playlist
 import app.naviamp.domain.AlbumId
 import app.naviamp.domain.ArtistId
@@ -49,6 +43,9 @@ import app.naviamp.ui.NaviampCollectionDownloadKind
 import app.naviamp.ui.NaviampCollectionDownloadPreviewError
 import app.naviamp.ui.NaviampCollectionDownloadPreviewUi
 import app.naviamp.ui.NaviampOfflineDashboardUi
+import app.naviamp.ui.NaviampDownloadsCollection
+import app.naviamp.ui.NaviampDownloadsStatus
+import app.naviamp.domain.cache.DownloadBlockReason
 import app.naviamp.ui.toDownloadJobUi
 import app.naviamp.ui.toDownloadedTrackUi
 import kotlinx.coroutines.CoroutineScope
@@ -112,14 +109,14 @@ class NaviampCoreDownloadsController(
             persistedJobs.keys.toList().filterNot { it in currentIds }.forEach { id ->
                 val saved = persistedJobs.remove(id) ?: return@forEach
                 runCatching { keepDownloaded.deleteJob(saved.sourceId, id) }
-                    .onFailure { publishStatus(keepDownloadedErrorStatus(saved.job.label, it)) }
+                    .onFailure { publishStatus(NaviampDownloadsStatus.KeepFailed(NaviampDownloadsCollection.Named(saved.job.label), it.message)) }
             }
             updated.forEach { job ->
                 persistedJobs[job.id]?.let { saved ->
                     val replacement = saved.copy(job = job)
                     persistedJobs[job.id] = replacement
                     runCatching { keepDownloaded.saveJob(replacement) }
-                        .onFailure { publishStatus(keepDownloadedErrorStatus(job.label, it)) }
+                        .onFailure { publishStatus(NaviampDownloadsStatus.KeepFailed(NaviampDownloadsCollection.Named(job.label), it.message)) }
                 }
             }
             jobSources.keys.retainAll(updated.map { it.id }.toSet())
@@ -284,12 +281,12 @@ class NaviampCoreDownloadsController(
             }) return
         if (removeUnneededFiles) {
             runCatching { keepDownloaded.reconcile(policy.copy(removeUnneededFiles = true), emptyList()) }
-                .onFailure { publishStatus(keepDownloadedRefreshErrorStatus(policy.name, it)); return }
+                .onFailure { publishStatus(NaviampDownloadsStatus.CollectionRefreshFailed(policy.collection(), it.message)); return }
         }
         if (keepDownloaded.toggle(policy) == NaviampKeepDownloadedToggleResult.Disabled) {
             reloadPolicies(policy.sourceId)
             if (removeUnneededFiles) loadSnapshot(policy.sourceId)
-            publishStatus(keepDownloadedDisabledStatus(policy.name))
+            publishStatus(NaviampDownloadsStatus.StoppedKeeping(policy.collection()))
         }
     }
 
@@ -300,7 +297,7 @@ class NaviampCoreDownloadsController(
 
     private data class PendingArtistRequest(val sourceId: String, val id: String, val title: String)
 
-    suspend fun refresh(status: String? = null, reconcile: Boolean = true) {
+    suspend fun refresh(status: NaviampDownloadsStatus? = null, reconcile: Boolean = true) {
         recoveryScheduled = false
         val sourceId = sourceIdOrPublish() ?: return
         val generation = ++refreshGeneration
@@ -310,13 +307,13 @@ class NaviampCoreDownloadsController(
             val removed = storage.pruneMissing(sourceId)
             if (!current() || !loadSnapshot(sourceId) || !current()) return
             restoreSavedJobs(sourceId)
-            publishStatus(status ?: downloadsRefreshStatus(removed))
+            publishStatus(status ?: if (removed == 0) NaviampDownloadsStatus.UpToDate else NaviampDownloadsStatus.RemovedMissing(removed))
         } catch (cause: CancellationException) {
             throw cause
         } catch (cause: Exception) {
             if (current()) {
                 failedSnapshotSourceId = sourceId
-                publishStatus(cause.message ?: "Could not refresh downloads.")
+                publishStatus(NaviampDownloadsStatus.RefreshFailed(cause.message))
             }
             return
         } finally {
@@ -332,10 +329,11 @@ class NaviampCoreDownloadsController(
         includeCompletedCount: Boolean = true,
         manualRetention: Boolean = true,
         qualityOverride: app.naviamp.domain.StreamQuality? = null,
+        keptCollectionKind: KeepDownloadedCollectionKind? = null,
         onFinished: (NaviampCoreDownloadOutcome) -> Unit = {},
     ): Boolean {
         val notStarted = startDownload(label, tracks, replaceExisting, includeCompletedCount, manualRetention,
-            qualityOverride, onFinished)
+            qualityOverride, keptCollectionKind, onFinished)
         notStarted?.let(onFinished)
         return notStarted == null
     }
@@ -347,6 +345,7 @@ class NaviampCoreDownloadsController(
         includeCompletedCount: Boolean,
         manualRetention: Boolean,
         qualityOverride: app.naviamp.domain.StreamQuality?,
+        keptCollectionKind: KeepDownloadedCollectionKind?,
         onFinished: (NaviampCoreDownloadOutcome) -> Unit,
     ): NaviampCoreDownloadOutcome? {
         val provider = providerSource.current()
@@ -360,15 +359,15 @@ class NaviampCoreDownloadsController(
             allowMobileDownloads = playbackSettings.allowMobileDownloads,
         )
         if (blocked != null) {
-            publishStatus(blocked)
+            publishStatus(blocked.status())
             return NaviampCoreDownloadOutcome.Failed(
                 if (provider != null && sourceId != null) NaviampCoreDownloadFailure.MobileDataDisabled
                 else NaviampCoreDownloadFailure.Other,
             )
         }
-        val job = jobController.create(label, tracks, replaceExisting, manualRetention, sourceId)
+        val job = jobController.create(label, tracks, replaceExisting, manualRetention, sourceId, keptCollectionKind)
         if (job == null) {
-            publishStatus(noTracksToDownloadStatus())
+            publishStatus(NaviampDownloadsStatus.NoTracksToDownload)
             return NaviampCoreDownloadOutcome.Completed
         }
         val activeProvider = requireNotNull(provider)
@@ -388,7 +387,7 @@ class NaviampCoreDownloadsController(
         runCatching { keepDownloaded.saveJob(saved) }.onFailure { cause ->
             persistedJobs.remove(job.id)
             jobController.dismiss(job.id)
-            publishStatus(keepDownloadedErrorStatus(label, cause))
+            publishStatus(NaviampDownloadsStatus.KeepFailed(NaviampDownloadsCollection.Named(label), cause.message))
             return NaviampCoreDownloadOutcome.Failed(NaviampCoreDownloadFailure.Other)
         }
         jobSources[job.id] = activeSourceId
@@ -410,15 +409,15 @@ class NaviampCoreDownloadsController(
                         manualRetention = manualRetention,
                     ),
                     onStatus = { message ->
-                        if (currentSourceId() == activeSourceId) publishStatus(message)
+                        if (currentSourceId() == activeSourceId) publishStatus(NaviampDownloadsStatus.Run(message))
                     },
                     onJobUpdate = { update -> jobController.update(job.id, update) },
                 )
                 if (result.refreshDownloads && currentSourceId() == activeSourceId) loadSnapshot(activeSourceId)
             } catch (cause: Throwable) {
                 if (cause is kotlinx.coroutines.CancellationException) throw cause
-                jobController.update(job.id, DownloadJobUpdate.Failed(null, cause.message ?: "Download failed"))
-                if (currentSourceId() == activeSourceId) publishStatus(cause.message ?: "Could not download $label.")
+                jobController.update(job.id, DownloadJobUpdate.Failed(null, cause.message))
+                if (currentSourceId() == activeSourceId) publishStatus(NaviampDownloadsStatus.DownloadFailed(label, cause.message))
             } finally {
                 jobController.complete(job.id)
                 runningJobs.remove(job.id)
@@ -460,7 +459,7 @@ class NaviampCoreDownloadsController(
             // Starting a job would finish at once and clear the status, leaving no feedback at all.
             val notStarted = if (allAlreadyDownloaded(tracks)) NaviampCoreDownloadOutcome.AlreadyDownloaded
             else startDownload(playlist.name, tracks, replaceExisting = false, includeCompletedCount = true,
-                manualRetention = true, qualityOverride = null, onFinished = finished)
+                manualRetention = true, qualityOverride = null, keptCollectionKind = null, onFinished = finished)
             // A blocked start downloads nothing, so it must not create an offline copy.
             if (notStarted == null || notStarted == NaviampCoreDownloadOutcome.Completed ||
                 notStarted == NaviampCoreDownloadOutcome.AlreadyDownloaded) {
@@ -478,7 +477,7 @@ class NaviampCoreDownloadsController(
         if (keepDownloaded.toggle(policy) == NaviampKeepDownloadedToggleResult.Disabled) {
             runCatching { offlinePlaylists.deleteOfflinePlaylist(sourceId, playlist.id) }
             reloadPolicies(sourceId)
-            publishStatus(keepDownloadedDisabledStatus(playlist.name))
+            publishStatus(NaviampDownloadsStatus.StoppedKeeping(NaviampDownloadsCollection.Named(playlist.name)))
             onFinished(NaviampCoreDownloadOutcome.Completed)
         } else {
             saveOfflinePlaylist(sourceId, playlist, tracks, OfflinePlaylistRetention.KeepDownloaded)
@@ -538,13 +537,13 @@ class NaviampCoreDownloadsController(
                 refreshKeptPlaylistSnapshot(policy, tracks)
                 reconcilePolicy(policy, tracks)
             }
-            .onFailure { publishStatus(keepDownloadedRefreshErrorStatus(policy.name, it)) }
+            .onFailure { publishStatus(NaviampDownloadsStatus.CollectionRefreshFailed(policy.collection(), it.message)) }
     }
 
     private suspend fun executeTrackAction(request: DownloadedTrackActionRequest) {
         val download = downloadedTracks.firstOrNull { it.storageId == request.download.id }
         if (download == null) {
-            publishStatus("Downloaded track is no longer available.")
+            publishStatus(NaviampDownloadsStatus.TrackUnavailable)
             return
         }
         when (request.action) {
@@ -558,27 +557,27 @@ class NaviampCoreDownloadsController(
     private suspend fun addToPlaylist(track: Track, playlistId: String?) {
         val provider = providerOrPublish() ?: return
         if (playlistId.isNullOrBlank()) {
-            publishStatus("Choose a playlist first.")
+            publishStatus(NaviampDownloadsStatus.ChoosePlaylist)
             return
         }
         runCatching { provider.addTracksToPlaylist(playlistId, listOf(track.id)) }
             .onSuccess {
                 playlistTracksChanged(playlistId)
-                publishStatus("Added ${track.title} to playlist")
+                publishStatus(NaviampDownloadsStatus.AddedToPlaylist(track.title))
             }
-            .onFailure { publishStatus(it.message ?: "Could not add track to playlist.") }
+            .onFailure { publishStatus(NaviampDownloadsStatus.AddToPlaylistFailed(it.message)) }
     }
 
     private suspend fun createPlaylist(track: Track, requestedName: String?) {
         val provider = providerOrPublish() ?: return
         val name = requestedName?.trim().orEmpty()
         if (name.isEmpty()) {
-            publishStatus("Playlist name cannot be blank.")
+            publishStatus(NaviampDownloadsStatus.PlaylistNameBlank)
             return
         }
         runCatching { provider.createPlaylist(name, listOf(track.id)) }
-            .onSuccess { publishStatus("Created $name") }
-            .onFailure { publishStatus(it.message ?: "Could not create playlist.") }
+            .onSuccess { publishStatus(NaviampDownloadsStatus.PlaylistCreated(name)) }
+            .onFailure { publishStatus(NaviampDownloadsStatus.CreatePlaylistFailed(it.message)) }
     }
 
     private suspend fun remove(download: NaviampCoreDownloadedTrack) {
@@ -586,19 +585,19 @@ class NaviampCoreDownloadsController(
         runCatching { storage.remove(sourceId, download.track) }
             .onSuccess {
                 if (loadSnapshot(sourceId)) {
-                    publishStatus("Removed ${download.track.title} from downloads")
+                    publishStatus(NaviampDownloadsStatus.Removed(download.track.title))
                 }
             }
-            .onFailure { publishStatus(it.message ?: "Could not remove downloaded track.") }
+            .onFailure { publishStatus(NaviampDownloadsStatus.RemoveFailed(it.message)) }
     }
 
     private suspend fun deleteAll() {
         val sourceId = sourceIdOrPublish() ?: return
         runCatching { storage.deleteAll(sourceId) }
             .onSuccess { count ->
-                if (loadSnapshot(sourceId)) publishStatus(downloadsDeletedStatus(count))
+                if (loadSnapshot(sourceId)) publishStatus(NaviampDownloadsStatus.Deleted(count))
             }
-            .onFailure { publishStatus(it.message ?: "Could not delete downloads.") }
+            .onFailure { publishStatus(NaviampDownloadsStatus.DeleteFailed(it.message)) }
     }
 
     private suspend fun toggleKeepFavorites() {
@@ -606,13 +605,13 @@ class NaviampCoreDownloadsController(
         val policy = naviampKeepDownloadedFavoritesPolicy(sourceId)
         if (keepDownloaded.toggle(policy) == NaviampKeepDownloadedToggleResult.Disabled) {
             reloadPolicies(sourceId)
-            publishStatus(keepDownloadedDisabledStatus("Favorites"))
+            publishStatus(NaviampDownloadsStatus.StoppedKeeping(NaviampDownloadsCollection.Favorites))
             return
         }
         val provider = providerOrPublish() ?: return
         runCatching { provider.favoriteTracks() }
             .onSuccess { tracks -> reconcilePolicy(policy, tracks) }
-            .onFailure { publishStatus(keepDownloadedErrorStatus("favorites", it)) }
+            .onFailure { publishStatus(NaviampDownloadsStatus.KeepFailed(NaviampDownloadsCollection.Favorites, it.message)) }
     }
 
     private suspend fun reconcilePolicies(sourceId: String) {
@@ -635,12 +634,12 @@ class NaviampCoreDownloadsController(
                     }
                 }
                 if (tracks == null) {
-                    publishStatus(keepDownloadedRefreshErrorStatus(policy.name, IllegalStateException()))
+                    publishStatus(NaviampDownloadsStatus.CollectionRefreshFailed(policy.collection()))
                 } else {
                     refreshKeptPlaylistSnapshot(policy, tracks)
                     reconcilePolicy(policy, tracks)
                 }
-            }.onFailure { publishStatus(keepDownloadedRefreshErrorStatus(policy.name, it)) }
+            }.onFailure { publishStatus(NaviampDownloadsStatus.CollectionRefreshFailed(policy.collection(), it.message)) }
         }
     }
 
@@ -673,10 +672,10 @@ class NaviampCoreDownloadsController(
     ) {
         val application = keepDownloaded.reconcile(policy, tracks)
         reloadPolicies(policy.sourceId)
-        application.status?.let(::publishStatus)
-        val label = application.downloadLabel
+        application.upToDateCollection?.let { publishStatus(NaviampDownloadsStatus.CollectionUpToDate(policy.collection())) }
+        val label = application.keepingCollection
         if (label == null) onFinished(NaviampCoreDownloadOutcome.Completed)
-        else downloadTracks(label, application.tracksToDownload, manualRetention = false, onFinished = onFinished)
+        else downloadTracks(label, application.tracksToDownload, manualRetention = false, keptCollectionKind = policy.kind, onFinished = onFinished)
         if (application.refreshDownloads) scope.launch { loadSnapshot(policy.sourceId) }
     }
 
@@ -684,19 +683,20 @@ class NaviampCoreDownloadsController(
         val completedAny = jobController.cancel(jobId)
         if (completedAny) currentSourceId()?.let { loadSnapshot(it) }
         if (runningJobs[jobId] == null && jobs.none { it.id == jobId }) {
-            publishStatus("Download job is no longer available.")
+            publishStatus(NaviampDownloadsStatus.JobUnavailable)
         }
     }
 
     private fun retry(jobId: String) {
         val retry = jobController.retry(jobId).takeIf { jobSources[jobId] == currentSourceId() }
         if (retry == null) {
-            publishStatus("Download job cannot be retried.")
+            publishStatus(NaviampDownloadsStatus.JobCannotRetry)
             return
         }
         val saved = persistedJobs[jobId]
         if (downloadTracks(retry.label, retry.tracks, retry.replaceExisting,
                 manualRetention = retry.manualRetention,
+                keptCollectionKind = retry.keptCollectionKind,
                 includeCompletedCount = saved?.includeCompletedCount ?: true,
                 qualityOverride = saved?.qualityKey?.toStoredAudioQuality())) {
             jobController.dismiss(jobId)
@@ -757,7 +757,7 @@ class NaviampCoreDownloadsController(
         } catch (cause: Exception) {
             if (current()) {
                 failedSnapshotSourceId = sourceId
-                publishStatus(cause.message ?: "Could not refresh downloads.")
+                publishStatus(NaviampDownloadsStatus.RefreshFailed(cause.message))
             }
             return false
         } finally {
@@ -784,18 +784,28 @@ class NaviampCoreDownloadsController(
         }
     }
 
-    private fun publishStatus(message: String) {
+    private fun KeepDownloadedCollectionPolicy.collection(): NaviampDownloadsCollection =
+        if (kind == KeepDownloadedCollectionKind.Favorites) NaviampDownloadsCollection.Favorites
+        else NaviampDownloadsCollection.Named(name)
+
+    private fun DownloadBlockReason.status(): NaviampDownloadsStatus = when (this) {
+        DownloadBlockReason.MissingConnection -> NaviampDownloadsStatus.ConnectionRequired
+        DownloadBlockReason.MobileDataDisabled -> NaviampDownloadsStatus.MobileDataDisabled
+        DownloadBlockReason.EmptyTracks -> NaviampDownloadsStatus.NoTracksToDownload
+    }
+
+    private fun publishStatus(message: NaviampDownloadsStatus) {
         stateStore.updateShell { shell -> shell.copy(downloads = shell.downloads.copy(status = message)) }
     }
 
     private fun currentSourceId(): String? = stateStore.state.value.shell.connectionSettings.currentSourceId
 
     private fun sourceIdOrPublish(): String? = currentSourceId().also {
-        if (it == null) publishStatus("Connect to Navidrome to use downloads.")
+        if (it == null) publishStatus(NaviampDownloadsStatus.ConnectionRequired)
     }
 
     private fun providerOrPublish(): MediaProvider? = providerSource.current().also {
-        if (it == null) publishStatus("Connect to Navidrome to use downloads.")
+        if (it == null) publishStatus(NaviampDownloadsStatus.ConnectionRequired)
     }
 }
 

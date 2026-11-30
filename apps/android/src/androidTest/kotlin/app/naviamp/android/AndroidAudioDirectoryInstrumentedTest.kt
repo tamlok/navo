@@ -11,6 +11,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import app.naviamp.android.playback.AndroidBassAudioBackend
 import app.naviamp.android.playback.AndroidBassJni
+import app.naviamp.android.playback.AndroidAudioFileByteSources
+import app.naviamp.domain.audio.AudioTag
+import app.naviamp.domain.audio.LocalAudioFileTagReader
+import app.naviamp.domain.playback.PlaybackLocalAudio
 import app.naviamp.domain.cache.AudioStorageFileCollision
 import app.naviamp.domain.cache.AudioStorageKind
 import app.naviamp.storage.NaviampStorageDatabase
@@ -273,6 +277,42 @@ class AndroidAudioDirectoryInstrumentedTest {
             }
             assertFailsWith<IllegalStateException> { source.read(0, 1) }
         } finally { source.close() }
+        awaitClosedDescriptors()
+    }
+
+    @Test
+    fun sharedTagReaderReadsFileAndSafTailsAndToleratesLostAccess(): Unit = runBlocking {
+        val tree = newTree()
+        val safDirectory = effects.prepareDirectory(tree.toString(), emptyList())
+        val reader = LocalAudioFileTagReader(AndroidAudioFileByteSources(resolver))
+        val bytes = ByteArray(64 * 1024 + 128).apply {
+            // Two MPEG-1 Layer III frames distinguish audio from arbitrary bytes with a tag tail.
+            val header = byteArrayOf(0xff.toByte(), 0xfb.toByte(), 0x90.toByte(), 0x64)
+            header.copyInto(this)
+            header.copyInto(this, 417)
+            "TAG".encodeToByteArray().copyInto(this, size - 128)
+            "Stored title".encodeToByteArray().copyInto(this, size - 125)
+            "Stored artist".encodeToByteArray().copyInto(this, size - 95)
+        }
+        for (directory in listOf(raw.path, safDirectory)) {
+            val name = effects.newFileName(".mp3")
+            val stored = effects.byteStore(directory).writeAudioBytes(effects.newFileName(".part"), "failed") { writer ->
+                writer.write(bytes, bytes.size)
+                name
+            }
+            val localAudio = PlaybackLocalAudio(stored.filePath, androidAudioFileUri(stored.filePath), stored.sizeBytes)
+            val tags = reader.read(localAudio)
+            assertTrue(AudioTag("Title", "Stored title") in tags)
+            assertTrue(AudioTag("Artist", "Stored artist") in tags)
+            awaitClosedDescriptors()
+            if (directory == safDirectory) {
+                resolver.releasePersistableUriPermission(tree, AudioDirectoryGrantFlags)
+                assertEquals(emptyList(), reader.read(localAudio))
+            } else {
+                effects.delete(stored.filePath)
+                assertEquals(emptyList(), reader.read(localAudio))
+            }
+        }
         awaitClosedDescriptors()
     }
 

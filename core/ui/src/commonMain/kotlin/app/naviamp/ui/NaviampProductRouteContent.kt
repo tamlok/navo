@@ -87,7 +87,7 @@ fun ColumnScope.NaviampProductRouteContent(
                         shellState.albumDetail.selectedAlbum?.id,
                     ),
                     playlistChoices = shellState.playlistChoices,
-                    playlistActionStatus = shellState.playlists.status,
+                    playlistActionStatus = shellState.playlists.status?.resolve(),
                 )
                 NaviampRoute.ArtistDetail -> NaviampArtistDetailContent(
                     colors = colors,
@@ -101,7 +101,7 @@ fun ColumnScope.NaviampProductRouteContent(
                     groupAlbumsByReleaseType = shellState.general.interfaceSettings.groupAlbumsByReleaseType,
                     actions = shellActions.artistDetailActions,
                     playlistChoices = shellState.playlistChoices,
-                    playlistActionStatus = shellState.playlists.status,
+                    playlistActionStatus = shellState.playlists.status?.resolve(),
                 )
                 NaviampRoute.Playlists -> NaviampPlaylistsContent(
                     colors = colors,

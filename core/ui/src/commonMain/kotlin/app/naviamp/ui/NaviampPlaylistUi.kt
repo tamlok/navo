@@ -60,7 +60,7 @@ fun NaviampPlaylistsContent(
         playlists = screen.playlists,
         recentPlaylistIds = screen.recentPlaylistIds,
         sortMode = screen.sortMode,
-        status = screen.status,
+        status = screen.status?.resolve(),
         refreshing = screen.refreshing,
         onRefresh = actions.onRefresh,
         onSortModeChanged = actions.onSortModeChanged,
@@ -280,7 +280,7 @@ private fun PlaylistListRow(
     onAddToPlaylist: () -> Unit,
     onDuplicateSmartPlaylist: () -> Unit,
 ) {
-    val duplicateSmartPlaylistLabel = Res.string.playlists_duplicate_smart
+    val duplicateSmartPlaylistLabel = stringResource(Res.string.playlists_duplicate_smart)
     NaviampItemMenuRow(
         itemKey = playlist.id,
         modifier = Modifier
@@ -326,7 +326,7 @@ private fun PlaylistListRow(
             ) {
                 val offline = playlist.offlineAvailability
                 Text(
-                    offline?.let { offlineAvailabilityLabel(it) } ?: playlist.localizedSubtitle(),
+                    offline?.let { offlineAvailabilityLabel(it) } ?: playlist.displaySubtitle(),
                     color = colors.secondaryText,
                     fontSize = 11.sp,
                     maxLines = 1,
@@ -373,13 +373,13 @@ private fun PlaylistListRow(
             )).mapNotNull { action ->
                 when (action.action) {
                     NaviampAction.DownloadPlaylist -> NaviampRowMenuItem(
-                        action.localizedLabel(),
+                        action.label.resolve(),
                         action.icon,
                         { onAction(playlist.playlistDetailRequest(NaviampPlaylistDetailCommand.Download(null))) },
                         action.enabled,
                     )
                     NaviampAction.KeepPlaylistDownloaded -> NaviampRowMenuItem(
-                        action.localizedLabel(),
+                        action.label.resolve(),
                         action.icon,
                         {
                             onAction(playlist.playlistDetailRequest(NaviampPlaylistDetailCommand.Download(KeepDownloadedActionValue)))
@@ -387,20 +387,20 @@ private fun PlaylistListRow(
                         action.enabled,
                     )
                     NaviampAction.AddToQueue -> NaviampRowMenuItem(
-                        action.localizedLabel(),
+                        action.label.resolve(),
                         action.icon,
                         { onAction(playlist.playlistDetailRequest(NaviampPlaylistDetailCommand.AddToQueue)) },
                         action.enabled,
                     )
                     NaviampAction.AddPlaylistToPlaylist -> NaviampRowMenuItem(
-                        action.localizedLabel(),
+                        action.label.resolve(),
                         action.icon,
                         { onAddToPlaylist() },
                         action.enabled,
                     )
-                    NaviampAction.RenamePlaylist -> NaviampRowMenuItem(action.localizedLabel(), action.icon, onRename, action.enabled)
+                    NaviampAction.RenamePlaylist -> NaviampRowMenuItem(action.label.resolve(), action.icon, onRename, action.enabled)
                     NaviampAction.EditSmartPlaylist -> NaviampRowMenuItem(
-                        action.localizedLabel(),
+                        action.label.resolve(),
                         action.icon,
                         {
                             onAction(playlist.playlistRequest(NaviampPlaylistMediaCommand.EditSmartPlaylist))
@@ -408,8 +408,8 @@ private fun PlaylistListRow(
                         action.enabled,
                     )
                     NaviampAction.DuplicateSmartPlaylist ->
-                        NaviampRowMenuItem(action.localizedLabel(), action.icon, onDuplicateSmartPlaylist, action.enabled)
-                    NaviampAction.DeletePlaylist -> NaviampRowMenuItem(action.localizedLabel(), action.icon, onDelete, action.enabled)
+                        NaviampRowMenuItem(action.label.resolve(), action.icon, onDuplicateSmartPlaylist, action.enabled)
+                    NaviampAction.DeletePlaylist -> NaviampRowMenuItem(action.label.resolve(), action.icon, onDelete, action.enabled)
                     else -> null
                 }
             },
@@ -463,7 +463,7 @@ fun NaviampPlaylistDetailContent(
                     modifier = Modifier.weight(1f),
                 )
             }
-            screen.status?.let { Text(it, color = colors.secondaryText) }
+            screen.status?.let { Text(it.resolve(), color = colors.secondaryText) }
         }
         return
     }
@@ -472,7 +472,7 @@ fun NaviampPlaylistDetailContent(
         detail = detail,
         headerCovers = headerCovers,
         headerBackground = headerBackground,
-        status = screen.status,
+        status = screen.status?.resolve(),
         onBack = actions.onBack,
         onPlayPlaylist = {
             actions.onPlaylistAction(
@@ -546,7 +546,7 @@ fun NaviampPlaylistDetailContent(
             )
         },
         playbackProfile = screen.playbackProfile,
-        playbackProfileStatus = screen.playbackProfileStatus,
+        playbackProfileStatus = screen.playbackProfileStatus?.resolve(),
         onPlaybackProfileSaved = { profile ->
             actions.onPlaylistAction(
                 NaviampPlaylistDetailActionRequest(

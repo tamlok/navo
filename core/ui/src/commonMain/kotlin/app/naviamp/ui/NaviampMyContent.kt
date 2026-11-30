@@ -96,7 +96,7 @@ internal fun NaviampMyContent(
                         screen = uiState.downloads,
                         actions = actions.downloadsActions,
                         playlistChoices = uiState.playlistChoices,
-                        playlistActionStatus = uiState.playlists.status,
+                        playlistActionStatus = uiState.playlists.status?.resolve(),
                         showTitle = false,
                     )
                     else -> MyAccountsContent(uiState.connectionSettings, actions.connectionActions, colors)

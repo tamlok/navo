@@ -80,7 +80,10 @@ import app.naviamp.domain.settings.InterfaceSettings
 import app.naviamp.domain.settings.selectProvider
 import app.naviamp.domain.source.toConnectionForm
 import app.naviamp.domain.source.withForm
+import app.naviamp.domain.source.ConnectionFailure
 import app.naviamp.domain.source.ConnectionPasswordRequiredStatus
+import app.naviamp.domain.source.NaviampConnectionStatus
+import org.jetbrains.compose.resources.StringResource
 import app.naviamp.domain.settings.AlbumCollectionLayout
 import app.naviamp.domain.settings.AlbumSortOrder
 import app.naviamp.domain.settings.AppBackgroundStyle
@@ -102,28 +105,62 @@ internal fun NaviampConnectionStatusText(status: String, colors: NaviampColors) 
 
 @Composable
 internal fun localizedConnectionStatus(status: String): String =
-    when (status) {
-        "connection_unsupported_provider" -> stringResource(Res.string.connection_unsupported_provider)
-        "settings_sync_newer_version" -> stringResource(Res.string.settings_sync_newer_version)
-        "settings_sync_setup_choice" -> stringResource(Res.string.settings_sync_setup_choice)
-        "connect_paired_controller" -> stringResource(Res.string.connect_paired_controller)
-        "connect_paired_target" -> stringResource(Res.string.connect_paired_target)
-        "connection_aurral_companion_save_failed" -> stringResource(Res.string.connection_aurral_companion_save_failed)
-        "connection_aurral_companion_invalid" -> stringResource(Res.string.connection_aurral_companion_invalid)
-        "connection_aurral_companion_sign_in_failed" -> stringResource(Res.string.connection_aurral_companion_sign_in_failed)
-        "connection_aurral_companion_unreachable" -> stringResource(Res.string.connection_aurral_companion_unreachable)
-        "connection_aurral_companion_unsupported" -> stringResource(Res.string.connection_aurral_companion_unsupported)
-        "connection_aurral_companion_forbidden" -> stringResource(Res.string.connection_aurral_companion_forbidden)
-        "connection_save_failed" -> stringResource(Res.string.connection_save_failed)
-        ConnectionPasswordRequiredStatus -> stringResource(Res.string.connection_password_required)
-        "connection_aurral_guidance" -> stringResource(Res.string.connection_aurral_guidance)
-        "connection_api_key_required" -> stringResource(Res.string.connection_api_key_required)
-        "connection_api_key_unsupported" -> stringResource(Res.string.connection_api_key_unsupported)
-        "connection_api_key_invalid" -> stringResource(Res.string.connection_api_key_invalid)
-        "connection_server_url_required" -> stringResource(Res.string.connection_server_url_required)
-        "connection_certificate_import_failed" -> stringResource(Res.string.connection_certificate_import_failed)
-        else -> status
+    connectionStatusKeyResource(status)?.let { stringResource(it) } ?: status
+
+/** The string resource a shared connection status identity names, or null for a provider's own message. */
+private fun connectionStatusKeyResource(key: String): StringResource? =
+    when (key) {
+        "connection_unsupported_provider" -> Res.string.connection_unsupported_provider
+        "settings_sync_newer_version" -> Res.string.settings_sync_newer_version
+        "settings_sync_setup_choice" -> Res.string.settings_sync_setup_choice
+        "connect_paired_controller" -> Res.string.connect_paired_controller
+        "connect_paired_target" -> Res.string.connect_paired_target
+        "connection_aurral_companion_save_failed" -> Res.string.connection_aurral_companion_save_failed
+        "connection_aurral_companion_invalid" -> Res.string.connection_aurral_companion_invalid
+        "connection_aurral_companion_sign_in_failed" -> Res.string.connection_aurral_companion_sign_in_failed
+        "connection_aurral_companion_unreachable" -> Res.string.connection_aurral_companion_unreachable
+        "connection_aurral_companion_unsupported" -> Res.string.connection_aurral_companion_unsupported
+        "connection_aurral_companion_forbidden" -> Res.string.connection_aurral_companion_forbidden
+        "connection_save_failed" -> Res.string.connection_save_failed
+        ConnectionPasswordRequiredStatus -> Res.string.connection_password_required
+        "connection_aurral_guidance" -> Res.string.connection_aurral_guidance
+        "connection_api_key_required" -> Res.string.connection_api_key_required
+        "connection_api_key_unsupported" -> Res.string.connection_api_key_unsupported
+        "connection_api_key_invalid" -> Res.string.connection_api_key_invalid
+        "connection_server_url_required" -> Res.string.connection_server_url_required
+        "connection_server_url_username_required" -> Res.string.connection_server_url_username_required
+        "connection_password_first_time_required" -> Res.string.connection_password_first_time_required
+        "connection_provider_unavailable" -> Res.string.connection_provider_unavailable
+        "connection_certificate_import_failed" -> Res.string.connection_certificate_import_failed
+        else -> null
     }
+
+private fun connectionKeyLabel(key: String): NaviampLabel =
+    connectionStatusKeyResource(key)?.let { naviampLabel(it) } ?: NaviampLabel.Resolved(key)
+
+/** The connection status Core publishes, in the selected language. A provider's own message is shown as it is. */
+fun NaviampConnectionStatus.label(): NaviampLabel = when (this) {
+    NaviampConnectionStatus.Connecting -> naviampLabel(Res.string.connection_status_connecting)
+    is NaviampConnectionStatus.Connected -> naviampLabel(Res.string.connection_status_connected, name)
+    NaviampConnectionStatus.Offline -> naviampLabel(Res.string.connection_status_offline)
+    NaviampConnectionStatus.DatabaseReset -> naviampLabel(Res.string.connection_status_database_reset)
+    is NaviampConnectionStatus.Deleted -> naviampLabel(Res.string.status_deleted_name, name)
+    is NaviampConnectionStatus.DeleteFailed ->
+        providerMessageOr(providerMessage) { naviampLabel(Res.string.connection_status_delete_failed, name) }
+    NaviampConnectionStatus.NoActiveConnection -> naviampLabel(Res.string.connection_status_no_active)
+    is NaviampConnectionStatus.NotFound -> providerMessageOr(providerMessage) { naviampLabel(Res.string.connection_status_not_found) }
+    is NaviampConnectionStatus.Failed -> when (val cause = failure) {
+        ConnectionFailure.CertificateVerification -> naviampLabel(Res.string.connection_status_tls_failed)
+        ConnectionFailure.Timeout -> naviampLabel(Res.string.connection_status_timeout)
+        ConnectionFailure.UnresolvedHost -> naviampLabel(Res.string.connection_status_unresolved_host)
+        ConnectionFailure.Unknown -> naviampLabel(Res.string.connection_status_unreachable)
+        is ConnectionFailure.ProviderMessage -> connectionKeyLabel(cause.text)
+    }
+    is NaviampConnectionStatus.Key -> connectionKeyLabel(key)
+}
+
+@Composable
+internal fun NaviampConnectionStatus.text(): String = label().resolve()
 
 @Composable
 internal fun RestoringConnectionCard(
@@ -471,15 +508,13 @@ fun NaviampConnectionForm(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Checkbox(
-                            checked = header.valueIsSecret,
-                            onCheckedChange = { checked ->
+                        modifier = Modifier.naviampToggleRow(checked = header.valueIsSecret, role = Role.Checkbox, onCheckedChange = { checked ->
                                 onFormChanged(form.copy(
                                     customHeaders = form.customHeaders.updateAt(index, header.copy(valueIsSecret = checked)),
                                 ))
-                            },
-                        )
+                            }),
+                    ) {
+                        Checkbox(checked = header.valueIsSecret, onCheckedChange = null)
                         Text(stringResource(Res.string.connection_treat_value_as_secret_do_not_sync_it), color = colors.secondaryText, fontSize = 12.sp)
                     }
                 }

@@ -69,7 +69,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
@@ -190,6 +189,8 @@ data class NaviampDiagnosticsUi(
 data class NaviampDiagnosticsSectionUi(
     val title: String,
     val rows: List<Pair<String, String>>,
+    /** Typed wording for row values by index; any other value is shown as written. */
+    val valueLabels: Map<Int, NaviampLabel> = emptyMap(),
 )
 
 /** [label] names a host-provided location; the shared kinds supply translated labels. */
@@ -1481,6 +1482,10 @@ private fun GlobalKeyboardShortcutsSettingsPage(
             status.state == GlobalShortcutRegistrationState.Conflict -> stringResource(Res.string.settings_shortcuts_conflict)
             else -> stringResource(Res.string.settings_shortcuts_unavailable)
         }
+        val shortcutText = stringResource(
+            Res.string.settings2_shortcut_value,
+            binding?.label(platform) ?: stringResource(Res.string.common_none),
+        )
         SettingsRow(
             title = action.displayLabel(),
             subtitle = stringResource(Res.string.settings_shortcut_status, registrationStatus, binding?.label(platform) ?: stringResource(Res.string.common_none)),
@@ -2319,7 +2324,7 @@ fun NaviampAboutSettingsSection(
                 }
                 AboutSettingsPage.Licenses -> {
                     NaviampLegalNotices.forEach { notice ->
-                        SettingsSectionTitle(notice.title, colors)
+                        SettingsSectionTitle(notice.localizedTitle(), colors)
                         Text(
                             notice.body,
                             color = colors.secondaryText,
@@ -2386,14 +2391,10 @@ fun NaviampAboutSettingsSection(
     }
 }
 
-private enum class AboutSettingsPage(
-    val title: String,
-    val subtitle: String,
-    val rowSubtitle: String,
-) {
-    Thanks("Thanks", "Libraries, fonts, and components", "Some of the people and projects that made this app possible."),
-    Licenses("Licenses", "App license", "Open source license information"),
-    Changelog("Changelog", "Latest changes", "What changed in this version"),
+private enum class AboutSettingsPage {
+    Thanks,
+    Licenses,
+    Changelog,
 }
 
 @Composable
@@ -2818,21 +2819,21 @@ fun NaviampDiagnosticsSettingsSection(
         } else {
             diagnostics.sections.forEach { section ->
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(localizedDiagnosticText(section.title, isLabel = true), color = colors.secondaryText, fontSize = SettingsDetailRowSubtitleSize, fontWeight = FontWeight.SemiBold)
-                    section.rows.forEach { (label, value) ->
+                    Text(localizedDiagnosticLabel(section.title), color = colors.secondaryText, fontSize = SettingsDetailRowSubtitleSize, fontWeight = FontWeight.SemiBold)
+                    section.rows.forEachIndexed { index, (label, _) ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.Top,
                         ) {
                             Text(
-                                localizedDiagnosticText(label, isLabel = true),
+                                localizedDiagnosticLabel(label),
                                 color = colors.mutedText,
                                 fontSize = SettingsDetailTinyTextSize,
                                 modifier = Modifier.weight(0.42f),
                             )
                             Text(
-                                localizedDiagnosticText(value),
+                                section.localizedValue(index),
                                 color = colors.primaryText,
                                 fontSize = SettingsDetailTinyTextSize,
                                 modifier = Modifier.weight(0.58f),
@@ -3386,7 +3387,7 @@ fun NaviampDownloadsSettingsSection(
 }
 
 suspend fun naviampStorageFolderPickerTitle(kind: app.naviamp.domain.cache.AudioStorageKind): String =
-    org.jetbrains.compose.resources.getString(
+    naviampString(
         if (kind == app.naviamp.domain.cache.AudioStorageKind.Downloads) Res.string.settings_download_location else Res.string.settings_cache_location,
     )
 
@@ -3431,14 +3432,11 @@ private fun AudioStorageLocationOptions(
     }
 }
 
-private enum class DownloadsSettingsPage(
-    val title: String,
-    val subtitle: String,
-) {
-    SavedFiles("Saved Files", "Quality for newly saved files"),
-    Playback("Downloaded Track Playback", "Choose whether saved files or the server are tried first"),
-    StorageBudget("Download Storage Budget", "Maximum space for saved files"),
-    Location("Download Location", "Internal, device, or removable storage"),
+private enum class DownloadsSettingsPage {
+    SavedFiles,
+    Playback,
+    StorageBudget,
+    Location,
 }
 
 @Composable
@@ -3666,7 +3664,7 @@ private fun PrimarySettingsButton(
 }
 
 @Composable
-private fun InlineSettingsToggleRow(
+internal fun InlineSettingsToggleRow(
     colors: NaviampColors,
     checked: Boolean,
     enabled: Boolean = true,
@@ -3676,7 +3674,7 @@ private fun InlineSettingsToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .naviampToggleRow(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
             .padding(vertical = SettingsDetailRowVerticalPadding),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -3691,31 +3689,14 @@ private fun InlineSettingsToggleRow(
             colors = colors,
             checked = checked,
             enabled = enabled,
-            onClick = { onCheckedChange(!checked) },
         )
     }
 }
 
-private enum class SharedLocalDataAction(
-    val title: String,
-    val message: String,
-    val confirmLabel: String,
-) {
-    ClearCache(
-        title = "Clear Cache",
-        message = "This removes cached images, provider responses, prefetched audio, waveforms, and lyrics. Saved servers and the library index stay intact.",
-        confirmLabel = "Clear cache",
-    ),
-    ClearLibrary(
-        title = "Clear Library Index",
-        message = "This removes the local library index for the active server. You can sync the library again after this finishes.",
-        confirmLabel = "Clear library",
-    ),
-    ResetDatabase(
-        title = "Reset Database",
-        message = "This removes saved servers, local cache, downloads, library data, playback history, and local settings stored in the app database.",
-        confirmLabel = "Reset database",
-    ),
+private enum class SharedLocalDataAction {
+    ClearCache,
+    ClearLibrary,
+    ResetDatabase,
 }
 
 @Composable
@@ -3842,16 +3823,13 @@ fun NaviampPlaybackSettingsSection(
     }
 }
 
-private enum class NaviampPlaybackSettingsSection(
-    val title: String,
-    val subtitle: String,
-) {
-    AudioOutput("Audio Output", "Resampling and output quality"),
-    AudioQuality("Quality", "Streaming, downloads, and network quality"),
-    ReplayGain("Loudness Leveling", "Track and album volume matching"),
-    GaplessCrossfade("Fades", "Album flow and transition timing"),
-    Equalizer("Equalizer", "10-band EQ and saved profiles"),
-    DjBuilder("Radio DJs", "Saved DJs and radio tuning"),
+private enum class NaviampPlaybackSettingsSection {
+    AudioOutput,
+    AudioQuality,
+    ReplayGain,
+    GaplessCrossfade,
+    Equalizer,
+    DjBuilder,
 }
 
 @Composable
@@ -4206,13 +4184,6 @@ private fun SelectableTextOption(
         }
     }
 }
-
-private fun AudioOutputDevice.outputDeviceTitle(selected: Boolean): String =
-    buildString {
-        append(name)
-        if (isDefault) append(" (Default)")
-        if (selected) append(" (Selected)")
-    }
 
 @Composable
 private fun StreamQualityPreference.summaryLabel(): String =
@@ -4672,14 +4643,11 @@ private fun PlayerExperienceSettings(
     }
 }
 
-private enum class PlayerBehaviorPage(
-    val title: String,
-    val subtitle: String,
-) {
-    PreviousClick("Previous Click", "Back button behavior"),
-    UpNextSelection("Up Next Selection", "What happens when choosing a queued track"),
-    AlbumYear("Album Year", "Choose which release year Now Playing shows"),
-    Waveforms("Waveforms", "Track waveforms and detail"),
+private enum class PlayerBehaviorPage {
+    PreviousClick,
+    UpNextSelection,
+    AlbumYear,
+    Waveforms,
 }
 
 @Composable
@@ -5634,12 +5602,9 @@ private fun EqualizerSettings(
     }
 }
 
-private enum class EqualizerSettingsPage(
-    val title: String,
-    val subtitle: String,
-) {
-    Preset("Preset", "Start from a built-in EQ curve"),
-    Profile("Saved Profile", "Apply a saved EQ curve"),
+private enum class EqualizerSettingsPage {
+    Preset,
+    Profile,
 }
 
 @Composable
@@ -5715,12 +5680,9 @@ internal fun StreamingQualitySettings(
     )
 }
 
-private enum class StreamingQualitySettingsPage(
-    val title: String,
-    val subtitle: String,
-) {
-    Wifi("Wi-Fi / wired", "Quality when on trusted networks"),
-    Mobile("Mobile data", "Quality when using cellular data"),
+private enum class StreamingQualitySettingsPage {
+    Wifi,
+    Mobile,
 }
 
 @Composable
@@ -5872,7 +5834,7 @@ internal fun SettingsCheckboxRow(
         modifier = Modifier
             .padding(horizontal = SettingsRowHorizontalPadding)
             .fillMaxWidth()
-            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .naviampToggleRow(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
             .padding(vertical = SettingsDetailRowVerticalPadding),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -5887,7 +5849,6 @@ internal fun SettingsCheckboxRow(
             colors = colors,
             checked = checked,
             enabled = enabled,
-            onClick = { onCheckedChange(!checked) },
         )
     }
 }
@@ -5897,7 +5858,6 @@ private fun CompactSettingsSwitch(
     colors: NaviampColors,
     checked: Boolean,
     enabled: Boolean,
-    onClick: () -> Unit,
 ) {
     val trackColor = when {
         !enabled -> colors.border.copy(alpha = 0.28f)
@@ -5915,7 +5875,6 @@ private fun CompactSettingsSwitch(
             .height(18.dp)
             .background(trackColor, RoundedCornerShape(999.dp))
             .border(1.dp, colors.border.copy(alpha = if (checked) 0.22f else 0.72f), RoundedCornerShape(999.dp))
-            .clickable(enabled = enabled, onClick = onClick)
             .padding(2.dp),
     ) {
         Box(

@@ -7,6 +7,7 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.system.Os
 import android.system.OsConstants
+import app.naviamp.audiotags.CloseableAudioByteSource
 import app.naviamp.domain.cache.AudioByteStore
 import app.naviamp.domain.cache.AudioByteWriter
 import app.naviamp.domain.cache.AudioStorageDirectoryEffects
@@ -373,7 +374,7 @@ fun androidAudioFileUri(path: String): String =
     if (isAndroidAudioDocumentLocator(path)) path else File(path).toURI().toString()
 
 /** A descriptor stays open until the last pread leaves this monitor; close is idempotent. */
-class AndroidAudioDocumentSource internal constructor(private val descriptor: ParcelFileDescriptor) : PlaybackRandomAccessSource, AutoCloseable {
+class AndroidAudioDocumentSource internal constructor(private val descriptor: ParcelFileDescriptor) : PlaybackRandomAccessSource, CloseableAudioByteSource {
     private val monitor = Any()
     private var closed = false
     override val lengthBytes: Long
@@ -400,6 +401,13 @@ class AndroidAudioDocumentSource internal constructor(private val descriptor: Pa
         val bytes = ByteArray(size)
         val read = Os.pread(descriptor.fileDescriptor, bytes, 0, size, offset)
         if (read == size) bytes else bytes.copyOf(read.coerceAtLeast(0))
+    }
+
+    override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int = synchronized(monitor) {
+        check(!closed) { "Audio document is closed" }
+        require(position >= 0L && offset >= 0 && count >= 0 && offset <= buffer.size - count)
+        if (position >= lengthBytes || count == 0) return@synchronized 0
+        Os.pread(descriptor.fileDescriptor, buffer, offset, minOf(count.toLong(), lengthBytes - position).toInt(), position)
     }
 
     override fun close() = synchronized(monitor) {

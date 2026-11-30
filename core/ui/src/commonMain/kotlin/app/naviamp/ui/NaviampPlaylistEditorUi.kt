@@ -129,6 +129,7 @@ fun StandardPlaylistEditorDialog(
     var saveError by remember(initialTracks) { mutableStateOf<Throwable?>(null) }
     val scope = rememberCoroutineScope()
     val trackNumberWidth = trackNumberColumnWidth(tracks.size)
+    val updateFailedMessage = stringResource(Res.string.ui2_playlist_update_failed)
 
     fun apply(index: Int, action: TrackSwipeAction) {
         val updated = applyPlaylistEditTrackAction(tracks, index, action)
@@ -297,6 +298,7 @@ fun StandardPlaylistManagementList(
     val maximumAutoScrollPx = with(density) { PlaylistDragMaximumAutoScroll.toPx() }
     val rowStepPx = playlistManagementRowStepPx(density.density, density.fontScale)
     val trackNumberWidth = trackNumberColumnWidth(entries.size)
+    val updateFailedMessage = stringResource(Res.string.ui2_playlist_update_failed)
     val dragTargetIndex = draggingIndex?.let { fromIndex ->
         playlistDragTargetIndex(fromIndex, dragOffsetY, rowStepPx, entries.lastIndex)
     }
@@ -694,7 +696,7 @@ private fun playlistEditSwipeVisual(
         else -> return null
     }
     return TrackSwipeActionVisual(
-        labelResource = labelResource,
+        label = NaviampLabel.Resource(labelResource),
         icon = icon,
         background = if (action == TrackSwipeAction.Remove) colors.error else colors.accent,
         contentColor = if (action == TrackSwipeAction.Remove) colors.onError else colors.onAccent,

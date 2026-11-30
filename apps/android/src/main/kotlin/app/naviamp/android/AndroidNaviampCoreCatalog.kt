@@ -3,7 +3,7 @@ package app.naviamp.android
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
-import app.naviamp.android.playback.AndroidAudioTagReader
+import app.naviamp.android.playback.AndroidAudioFileByteSources
 import app.naviamp.app.NaviampClock
 import app.naviamp.app.BouncyCastleNaviampConnectPakeFactory
 import app.naviamp.app.NaviampConnectEndpointOverrideTransportFactory
@@ -122,7 +122,7 @@ class AndroidNaviampCoreCatalog private constructor(
                 },
                 waveformRepository = storage,
                 waveformAnalyzer = waveformAnalyzer,
-                audioTagReader = AndroidAudioTagReader(appContext.contentResolver),
+                audioFiles = AndroidAudioFileByteSources(appContext.contentResolver),
                 lyricsRepository = storage,
                 lyricsOffsetRepository = storage,
                 sidecarStatusRepository = storage,

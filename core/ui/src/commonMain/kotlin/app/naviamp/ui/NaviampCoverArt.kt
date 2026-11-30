@@ -38,6 +38,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import kotlin.math.min
+import app.naviamp.ui.generated.resources.*
 
 internal data class NaviampDecodedCoverArt(
     val image: ImageBitmap,

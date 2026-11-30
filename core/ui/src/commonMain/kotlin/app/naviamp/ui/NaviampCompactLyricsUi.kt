@@ -66,7 +66,7 @@ internal fun NaviampCompactLyricsCard(
             when {
                 nowPlaying.lyricsLoading -> Unit
                 nowPlaying.lyricsLines.isNotEmpty() -> CompactLyricsText(nowPlaying, playbackProgress, colors)
-                nowPlaying.lyricsStatus != null -> CompactLyricsStatus(nowPlaying.lyricsStatus, colors)
+                nowPlaying.lyricsStatus != null -> CompactLyricsStatus(nowPlaying.lyricsStatus.resolve(), colors)
                 !nowPlaying.lyricsAvailable -> CompactLyricsStatus(
                     stringResource(Res.string.now_playing_lyrics_unavailable), colors,
                 )

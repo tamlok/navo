@@ -12,6 +12,8 @@ import app.naviamp.domain.network.KtorSharedHttpClient
 import app.naviamp.domain.network.NaviampReleaseRepository
 import app.naviamp.domain.network.SharedHttpClient
 import app.naviamp.domain.settings.ApplicationUpdateChannel
+import app.naviamp.ui.generated.resources.*
+import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.booleanOrNull
@@ -19,8 +21,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import app.naviamp.ui.generated.resources.Res
-import app.naviamp.ui.generated.resources.*
-import org.jetbrains.compose.resources.stringResource
 
 data class NaviampAvailableUpdate(
     val version: String,

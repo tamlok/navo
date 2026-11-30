@@ -291,7 +291,7 @@ class NaviampCoreNowPlayingMediaControllerTest {
         val bridge = NaviampCoreExternalPlaybackBridge(fixture.store.state, commands::add)
         val controller = NaviampCoreTrackActionController(registry, fixture.transactions, openPlaylistMembership = {})
         assertTrue(registry.search.tracks.isEmpty())
-        assertTrue(bridge.playMediaId(bridge.browseChildren(NaviampExternalRecentTracksId)[1].mediaId))
+        assertTrue(bridge.playMediaId(bridge.browseCategory(NaviampExternalRecentTracksId)[1].mediaId))
         controller.execute(commands.removeAt(0))
         assertEquals("recent-second", fixture.live.state.value.currentTrack?.id?.value)
         assertEquals(tracks, fixture.live.state.value.queue.tracks)
@@ -777,16 +777,16 @@ class NaviampCoreNowPlayingMediaControllerTest {
             playlistChoice = NaviampPlaylistChoiceUi("playlist", "Playlist")))
         assertEquals(listOf("playlist:current"), fixture.provider.added)
         assertEquals(app.naviamp.ui.NaviampStatusMessage.AddedToAPlaylist, fixture.store.state.value.overlays.status?.message)
-        assertEquals("Added current to playlist", fixture.store.state.value.shell.nowPlaying?.playlistActionStatus)
+        assertEquals(app.naviamp.ui.NaviampStatusMessage.AddedToAPlaylist, fixture.store.state.value.shell.nowPlaying?.playlistActionStatus)
 
         fixture.controller.execute(currentCommand(NowPlayingCurrentTrackAction.CreatePlaylistAndAdd, playlistName = " Mix "))
         assertEquals(app.naviamp.ui.NaviampStatusMessage.PlaylistCreated("Mix"), fixture.store.state.value.overlays.status?.message)
-        assertEquals("Created Mix", fixture.store.state.value.shell.nowPlaying?.playlistActionStatus)
+        assertEquals(app.naviamp.ui.NaviampStatusMessage.PlaylistCreated("Mix"), fixture.store.state.value.shell.nowPlaying?.playlistActionStatus)
         val notice = assertNotNull(fixture.store.state.value.overlays.status)
         NaviampCoreNoticeLifetimeController(backgroundScope, fixture.store)
             .dispatch(NaviampCoreCommand.Home.DismissStatusNotice(notice.id))
         assertNull(fixture.store.state.value.overlays.status)
-        assertEquals("Created Mix", fixture.store.state.value.shell.nowPlaying?.playlistActionStatus)
+        assertEquals(app.naviamp.ui.NaviampStatusMessage.PlaylistCreated("Mix"), fixture.store.state.value.shell.nowPlaying?.playlistActionStatus)
     }
 
     @Test
@@ -1617,7 +1617,7 @@ private class NowPlayingTestSidecars : NaviampCoreNowPlayingSidecarPort {
             state = state.copy(lyricsLoading = true)
             refreshGate?.await()
         }
-        state = state.copy(lyricsStatus = "Lyrics unavailable", lyricsLoading = false)
+        state = state.copy(lyricsStatus = app.naviamp.ui.NaviampLyricsStatus.Unavailable, lyricsLoading = false)
     }
     override suspend fun changeLyricsOffset(track: Track, offsetMillis: Int) = Unit
 }

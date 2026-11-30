@@ -1,4 +1,8 @@
 #!/bin/sh
 set -eu
+# Java needs a UTF-8 character type for non-ASCII file names. The wrapper also covers
+# release images whose packaged entry point predates locale selection.
+. /app/share/naviamp/naviamp-utf8-locale.sh
+naviamp_use_utf8_locale
 # The released image includes its own Java runtime and native libraries.
 exec /app/lib/naviamp/bin/Navo "$@"

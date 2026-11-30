@@ -568,7 +568,9 @@ class NaviampCoreAppSmokeTest {
                     assertSetupOnly()
                     runOnIdle { ui.value = ui.value.copy(connectionSettings = ui.value.connectionSettings.copy(
                         connection = ui.value.connectionSettings.connection.copy(isConnecting = false,
-                            status = "Fixture connection error", statusIsError = true))) }
+                            status = app.naviamp.domain.source.NaviampConnectionStatus.Failed(
+                                app.naviamp.domain.source.ConnectionFailure.ProviderMessage("Fixture connection error")),
+                            statusIsError = true))) }
                     assertSetupOnly()
                     runOnIdle { ui.value = ui.value.copy(connectionSettings = ui.value.connectionSettings.copy(
                         connection = ui.value.connectionSettings.connection.copy(savedConnections = listOf(
@@ -903,7 +905,7 @@ class NaviampCoreAppSmokeTest {
                 connection = NaviampConnectionRuntimeState(
                     phase = NaviampConnectionPhase.Connected,
                     sourceId = provider.id.value,
-                    status = "Connected.",
+                    status = app.naviamp.domain.source.NaviampConnectionStatus.Connected("Home"),
                 ),
             ),
         )

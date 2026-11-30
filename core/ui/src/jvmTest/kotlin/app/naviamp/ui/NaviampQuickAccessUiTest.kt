@@ -37,7 +37,7 @@ class NaviampQuickAccessUiTest {
             runDesktopComposeUiTest(if (television) 1000 else 420, 700) {
                 val fixture = ToggleFixture(kind, initiallyPinned = pinned)
                 val loaded = mutableStateOf(false)
-                val status = mutableStateOf<String?>(null)
+                val status = mutableStateOf<NaviampLabel?>(null)
                 setContent {
                     CompositionLocalProvider(LocalNaviampQuickAccess provides fixture.quickAccess()) {
                         fixture.Detail(television, loaded.value, status.value, populated = true)
@@ -54,7 +54,7 @@ class NaviampQuickAccessUiTest {
                     onNodeWithContentDescription("Remove from Quick Access").assertDoesNotExist()
                 }
                 assertNoToolbar()
-                runOnIdle { status.value = "Load failed" }
+                runOnIdle { status.value = NaviampLabel.Resolved("Load failed") }
                 onNodeWithText("Load failed").assertIsDisplayed()
                 assertNoToolbar()
                 runOnIdle { status.value = null; loaded.value = true }
@@ -223,7 +223,7 @@ private class ToggleFixture(private val kind: QuickAccessKind, initiallyPinned: 
     fun quickAccess() = NaviampQuickAccessUi("active-source", pins.value, null, quickAccessActions)
 
     @Composable
-    fun Detail(television: Boolean, loaded: Boolean, status: String?, populated: Boolean = false) {
+    fun Detail(television: Boolean, loaded: Boolean, status: NaviampLabel?, populated: Boolean = false) {
         val colors = NaviampColors.Dark
         val topFocus = remember { FocusRequester() }
         val tracks = if (populated) listOf(SharedTrackRowUi("track-1", "First track", "Artist"),

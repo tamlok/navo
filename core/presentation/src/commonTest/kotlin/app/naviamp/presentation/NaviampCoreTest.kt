@@ -225,7 +225,7 @@ class NaviampCoreTest {
 
         assertEquals(SharedRoute.Library, core.state.value.shell.shellChrome.selectedRoute)
         assertEquals("ambient", core.state.value.shell.search.query)
-        assertEquals("Settings exported to settings.json.", core.state.value.settingsSync.status)
+        assertEquals(app.naviamp.ui.NaviampSettingsSyncStatus.Exported("settings.json", automatic = false), core.state.value.settingsSync.status)
         assertNotNull(core.state.value.shell.nowPlaying)
         assertTrue(failures.isEmpty())
     }
@@ -240,7 +240,7 @@ class NaviampCoreTest {
         core.onTrackChanged(coreTrack("observed"))
 
         assertEquals("observed", core.state.value.shell.nowPlaying?.id)
-        assertEquals("Playing", core.state.value.shell.nowPlaying?.stateLabel)
+        assertEquals(app.naviamp.domain.playback.PlaybackState.Playing, core.state.value.shell.nowPlaying?.playbackState)
     }
 
     @Test
@@ -423,7 +423,7 @@ class NaviampCoreTest {
             listOf(provider.track.title),
             assertNotNull(core.state.value.shell.nowPlaying).upNext.map { it.title },
         )
-        assertEquals("Connected", core.state.value.shell.playlistDetail.status)
+        assertEquals(app.naviamp.ui.NaviampPlaylistStatus.Connected, core.state.value.shell.playlistDetail.status)
         assertEquals(target, effects.appliedQueues.single().groups.single().target)
         assertEquals(profile, effects.appliedQueues.single().groups.single().profile)
     }
@@ -799,7 +799,7 @@ class NaviampCoreTest {
         val section = core.state.value.shell.home.content.collectionSections
             .single { it.id == app.naviamp.domain.settings.HomeSectionIds.RecentRadio }
         assertEquals(savedSession.id, section.items.first().mediaItem.id)
-        assertEquals("2 tracks", section.items.first().mediaItem.subtitle)
+        assertEquals(2, (section.items.first().mediaItem.subtitleLabel as app.naviamp.ui.NaviampLabel.Plural).quantity)
         assertEquals(app.naviamp.ui.SharedHomeCollectionItemAction.SelectRecentRadio, section.items.first().action)
 
         core.execute(
@@ -965,7 +965,7 @@ class NaviampCoreTest {
                 connection = NaviampConnectionRuntimeState(
                     phase = NaviampConnectionPhase.Connected,
                     sourceId = "restored-source",
-                    status = "Restored.",
+                    status = app.naviamp.domain.source.NaviampConnectionStatus.Connected("Restored"),
                 ),
             ),
         )
@@ -1076,7 +1076,6 @@ internal fun fakeCoreServices(
     ),
     playlists = NaviampCorePlaylistServices(
         history = NaviampCorePlaylistHistoryPort { current, _ -> current },
-        messages = englishPlaylistMessages,
     ),
     radio = NaviampCoreRadioServices(
         playback = NaviampCoreInternetRadioPlaybackPort {},
@@ -1262,18 +1261,3 @@ private fun coreTrack(id: String) = Track(
     replayGain = null,
 )
 
-/** English copies of the translated playlist notices; Android host tests cannot load Compose resources. */
-internal val englishPlaylistMessages = NaviampCorePlaylistMessages(
-    offlineActionUnavailable = { "Reconnect to your music server to use this action." },
-    offlineNothingPlayable = { "No tracks in this playlist are available offline." },
-    trackNotDownloaded = { "This track is not downloaded. Reconnect to play it." },
-    downloadFailed = { name, reason ->
-        when (reason) {
-            NaviampCoreDownloadFailure.StorageLimit -> "Could not download $name. The download storage limit was reached."
-            NaviampCoreDownloadFailure.MobileDataDisabled ->
-                "Could not download $name. Downloads over mobile data are turned off."
-            NaviampCoreDownloadFailure.Other -> "Could not download $name."
-        }
-    },
-    alreadyDownloaded = { name -> "All tracks in $name are already downloaded." },
-)

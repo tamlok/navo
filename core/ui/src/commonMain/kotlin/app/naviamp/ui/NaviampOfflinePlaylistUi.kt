@@ -16,29 +16,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.naviamp.ui.generated.resources.*
-import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
-
-suspend fun offlinePlaylistActionUnavailableMessage(): String =
-    getString(Res.string.offline_playlist_action_unavailable)
-
-suspend fun offlinePlaylistNothingPlayableMessage(): String =
-    getString(Res.string.offline_playlist_nothing_playable)
-
-suspend fun offlinePlaylistTrackNotDownloadedMessage(): String =
-    getString(Res.string.offline_playlist_track_not_downloaded)
-
-suspend fun playlistDownloadFailedMessage(name: String): String = getString(Res.string.playlist_download_failed, name)
-
-suspend fun playlistDownloadStorageLimitMessage(name: String): String =
-    getString(Res.string.playlist_download_failed_storage_limit, name)
-
-suspend fun playlistDownloadMobileDataMessage(name: String): String =
-    getString(Res.string.playlist_download_failed_mobile_data, name)
-
-suspend fun playlistAlreadyDownloadedMessage(name: String): String =
-    getString(Res.string.playlist_download_already_saved, name)
 
 @Composable
 internal fun offlineAvailabilityLabel(availability: NaviampOfflineAvailabilityUi): String =

@@ -63,9 +63,9 @@ import app.naviamp.domain.media.AlbumReleaseSection
 import app.naviamp.domain.settings.QuickAccessKind
 import app.naviamp.ui.generated.resources.discovery_find_in_aurral
 import app.naviamp.ui.generated.resources.Res
+import org.jetbrains.compose.resources.pluralStringResource
 import app.naviamp.ui.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
-import org.jetbrains.compose.resources.pluralStringResource
 
 @Composable
 internal fun albumReleaseSectionLabel(section: AlbumReleaseSection): String = when (section) {
@@ -120,7 +120,7 @@ fun NaviampArtistDetailContent(
                     modifier = Modifier.weight(1f),
                 )
             }
-            screen.status?.let { Text(it, color = colors.secondaryText) }
+            screen.status?.let { Text(it.resolve(), color = colors.secondaryText) }
         }
         return
     }
@@ -291,6 +291,7 @@ private fun ArtistDetailContent(
         sortOrder = albumSortOrder,
     )
     val displayedAlbums = visibleAlbumSections.flatMap { section -> section.albums }
+    val labelText = rememberNaviampLabelText()
     val albumMenuItems: @Composable (SharedMediaItemUi) -> List<NaviampRowMenuItem> = { album ->
         albumRowActions(
             canStartRadio = true,
@@ -303,14 +304,14 @@ private fun ArtistDetailContent(
             val command = action.action.albumMediaCommandOrNull()
             when {
                 action.action == NaviampAction.AddToPlaylist -> NaviampRowMenuItem(
-                    action.localizedLabel(),
+                    labelText(action.label),
                     action.icon,
                     { albumForPlaylist = album },
                     action.enabled,
                 )
                 command != null -> {
                 NaviampRowMenuItem(
-                    action.localizedLabel(),
+                    labelText(action.label),
                     action.icon,
                     { onAlbumAction(NaviampArtistAlbumActionRequest(album, command)) },
                     action.enabled,
@@ -438,7 +439,7 @@ private fun ArtistDetailContent(
                     MiniPlayerIconButton(colors, true, NaviampIcons.Artist, stringResource(Res.string.media_hide_similar_artists), onFindSimilarArtists)
                 }
                 detail.similarArtistsStatus?.let {
-                    Text(it, color = colors.secondaryText, fontSize = 11.sp)
+                    Text(it.resolve(), color = colors.secondaryText, fontSize = 11.sp)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     detail.similarArtists.forEach { artist ->
@@ -467,7 +468,7 @@ private fun ArtistDetailContent(
                         }
                     }
                     detail.popularTracksStatus?.let { status ->
-                        Text(status, color = colors.secondaryText, fontSize = 11.sp)
+                        Text(status.resolve(), color = colors.secondaryText, fontSize = 11.sp)
                     }
                     detail.popularTracks.forEach { track ->
                         TrackRow(
@@ -757,7 +758,7 @@ private fun SimilarArtistRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                stringResource(if (opensLocalArtist) Res.string.media_artist_in_library else Res.string.media_view_browser),
+                artist.displaySubtitle(),
                 color = colors.secondaryText,
                 fontSize = 11.sp,
                 maxLines = 1,

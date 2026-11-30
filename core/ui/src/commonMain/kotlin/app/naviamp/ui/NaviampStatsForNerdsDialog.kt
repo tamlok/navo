@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.naviamp.ui.generated.resources.Res
+import app.naviamp.ui.generated.resources.misc2_no_diagnostics
 import app.naviamp.ui.generated.resources.common_close
 import app.naviamp.ui.generated.resources.diagnostics_empty
 import app.naviamp.ui.generated.resources.common_save
@@ -115,13 +116,13 @@ fun NaviampStatsForNerdsContent(
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     Text(
-                        localizedDiagnosticText(section.title, isLabel = true),
+                        localizedDiagnosticLabel(section.title),
                         color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    section.rows.forEach { (label, value) ->
+                    section.rows.forEachIndexed { index, (label, _) ->
                         Text(
-                            "${localizedDiagnosticText(label, isLabel = true)}: ${localizedDiagnosticText(value)}",
+                            "${localizedDiagnosticLabel(label)}: ${section.localizedValue(index)}",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                         )

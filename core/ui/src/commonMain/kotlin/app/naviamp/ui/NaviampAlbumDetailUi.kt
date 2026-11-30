@@ -103,7 +103,7 @@ fun NaviampAlbumDetailContent(
                     modifier = Modifier.weight(1f),
                 )
             }
-            screen.status?.let { Text(it, color = colors.secondaryText) }
+            screen.status?.let { Text(it.resolve(), color = colors.secondaryText) }
         }
         return
     }
@@ -160,7 +160,7 @@ fun NaviampAlbumDetailContent(
             )
         },
         playbackProfile = screen.playbackProfile,
-        playbackProfileStatus = screen.playbackProfileStatus,
+        playbackProfileStatus = screen.playbackProfileStatus?.resolve(),
         onPlaybackProfileSaved = { profile ->
             actions.onAlbumAction(
                 NaviampAlbumDetailActionRequest(
@@ -267,7 +267,7 @@ private fun AlbumDetailContent(
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
                     Text(
-                        detail.album.localizedSubtitle(),
+                        detail.album.displaySubtitle(),
                         color = colors.primaryText,
                         fontSize = 14.sp,
                         maxLines = 1,

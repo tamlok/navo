@@ -148,6 +148,7 @@ internal fun NaviampCompactSearchField(
                     innerTextField()
                 }
                 if (showClear) {
+                    val clearSearchLabel = stringResource(Res.string.misc2_clear_search)
                     Icon(
                         imageVector = NaviampIcons.Close,
                         contentDescription = null,

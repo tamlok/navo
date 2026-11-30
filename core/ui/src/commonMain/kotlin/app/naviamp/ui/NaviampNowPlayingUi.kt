@@ -148,8 +148,8 @@ import app.naviamp.domain.settings.NowPlayingDisplaySettings
 import app.naviamp.domain.settings.TrackSwipeAction
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
-import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 import app.naviamp.ui.generated.resources.Res
 import app.naviamp.ui.generated.resources.*
 import kotlin.math.roundToInt
@@ -188,7 +188,11 @@ data class NaviampNowPlayingItemUi(
     val id: String,
     val title: String,
     val subtitle: String,
+    /** The subtitle in the selected language, shown instead of [subtitle] when set. */
+    val subtitleLabel: NaviampLabel? = null,
     val meta: String = "",
+    /** A sonic match, worded with its percentage in the selected language in place of [meta]. */
+    val matchPercent: Int? = null,
     val coverArtUrl: String? = null,
     val favoriteActive: Boolean = false,
     val hasAlbum: Boolean = false,
@@ -197,16 +201,7 @@ data class NaviampNowPlayingItemUi(
     val playNextPriority: Boolean = false,
     val actionTarget: NowPlayingItemTarget? = null,
     val mediaKind: SharedMediaItemKind = SharedMediaItemKind.Track,
-    val subtitleResource: StringResource? = null,
-    val similarityPercent: Int? = null,
 )
-
-@Composable
-fun NaviampNowPlayingItemUi.localizedSubtitle(): String = subtitleResource?.let { stringResource(it) } ?: subtitle
-
-@Composable
-fun NaviampNowPlayingItemUi.localizedMeta(): String =
-    similarityPercent?.let { stringResource(Res.string.ui_similarity_match, it) } ?: meta
 
 data class NaviampNowPlayingActions(
     val onPlaybackAction: (NowPlayingPlaybackActionRequest) -> Unit,
@@ -940,7 +935,7 @@ private fun NaviampNowPlayingPanelContent(
     if (saveQueueDialogOpen) {
         SaveQueueAsPlaylistDialog(
             colors = colors,
-            status = nowPlaying.playlistActionStatus,
+            status = nowPlaying.playlistActionStatus?.resolve(),
             onDismissRequest = { saveQueueDialogOpen = false },
             onSave = { name ->
                 saveQueueDialogOpen = false
@@ -1246,7 +1241,7 @@ private fun NowPlayingDetails(
                 .padding(bottom = if (mobileLayout) 1.dp else 0.dp),
         ) {
             NowPlayingIdentityText(
-                text = nowPlaying.localizedTitle(),
+                text = nowPlaying.displayTitle(),
                 alignStart = false,
                 color = colors.primaryText,
                 fontSize = titleFontSize,
@@ -1271,7 +1266,7 @@ private fun NowPlayingDetails(
                 )
             } else {
                 NowPlayingIdentityText(
-                    text = nowPlaying.localizedSubtitle(),
+                    text = nowPlaying.displaySubtitle(),
                     alignStart = false,
                     color = colors.secondaryText,
                     fontSize = metadataFontSize,
@@ -1290,7 +1285,7 @@ private fun NowPlayingDetails(
                 nowPlaying.albumTitle.isNotBlank() && displaySettings.showAlbumYear && nowPlaying.albumYear != null ->
                     "${nowPlaying.albumTitle} (${nowPlaying.albumYear})"
                 nowPlaying.albumTitle.isNotBlank() -> nowPlaying.albumTitle
-                else -> nowPlaying.albumLine.ifBlank { nowPlaying.stateLabel }
+                else -> nowPlaying.albumLine.ifBlank { nowPlaying.displayStateLabel() }
             }
             NowPlayingIdentityText(
                 text = albumText,
@@ -1613,15 +1608,15 @@ private fun NowPlayingDetails(
                             visualizerAvailable = nowPlaying.visualizerAvailable,
                             isLive = nowPlaying.isLive,
                             hasDetails = nowPlaying.detailSections.isNotEmpty() || nowPlaying.streamDetailSections.isNotEmpty(),
-                            detailsLabel = if (nowPlaying.isLive) Res.string.stream_details else Res.string.playlist_item_details,
+                            detailsLabel = stringResource(if (nowPlaying.isLive) Res.string.stream_details else Res.string.playlist_item_details),
                             canAddToPlaylist = nowPlaying.canAddToPlaylist && nowPlaying.canEditPlaylistMembership,
                             canSaveQueueAsPlaylist = nowPlaying.canSaveQueueAsPlaylist,
                             canEmptyQueue = nowPlaying.upNext.isNotEmpty(),
-                            sleepTimer = nowPlaying.sleepTimer,
+                            sleepTimerLabel = nowPlaying.sleepTimer.label.resolve(),
                             canPlaySomethingNew = actions.onPlaySomethingNew != null,
                         ).forEach { action ->
                             NaviampDropdownMenuItem(
-                                label = action.localizedLabel(),
+                                label = action.label.resolve(),
                                 icon = action.icon,
                                 enabled = action.enabled,
                                 onClick = {
@@ -2590,7 +2585,7 @@ private fun NowPlayingQueuePanel(
                 }
             }
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                NowPlayingTabButton(stringResource(nowPlaying.relatedTabLabel), selectedTab == NaviampNowPlayingTab.Related, colors) {
+                NowPlayingTabButton(nowPlaying.relatedTabLabel.resolve(), selectedTab == NaviampNowPlayingTab.Related, colors) {
                     queueState.selectedTab = NaviampNowPlayingTab.Related
                 }
             }
@@ -2610,17 +2605,17 @@ private fun NowPlayingQueuePanel(
             }
         }
         val rowActions = when (selectedTab) {
-            NaviampNowPlayingTab.Related -> relatedTrackRowActions(Res.string.action_play_after_current_group, Res.string.action_play_immediately_next)
+            NaviampNowPlayingTab.Related -> relatedTrackRowActions()
             NaviampNowPlayingTab.UpNext -> if (nowPlaying.queueManagementActionsOnly) {
                 listOf(
                     NaviampAction.RemoveFromQueue.toSpec(),
-                    NaviampAction.PlayNext.toSpec(labelResource = Res.string.action_play_after_current_group),
-                    NaviampAction.PlayNextTrack.toSpec(labelResource = Res.string.action_play_immediately_next),
+                    NaviampAction.PlayNext.toSpec(),
+                    NaviampAction.PlayNextTrack.toSpec(),
                 )
             } else {
-                upNextQueueRowActions(Res.string.action_play_after_current_group, Res.string.action_play_immediately_next)
+                upNextQueueRowActions()
             }
-            else -> if (nowPlaying.queueManagementActionsOnly) emptyList() else queueRowActions(Res.string.action_play_after_current_group, Res.string.action_play_immediately_next)
+            else -> if (nowPlaying.queueManagementActionsOnly) emptyList() else queueRowActions()
         }
         val listState = when (selectedTab) {
             NaviampNowPlayingTab.BackTo -> queueState.backTo
@@ -2636,7 +2631,7 @@ private fun NowPlayingQueuePanel(
             emptyLabel = when (selectedTab) {
                 NaviampNowPlayingTab.BackTo -> stringResource(Res.string.now_playing_history_empty)
                 NaviampNowPlayingTab.UpNext -> stringResource(Res.string.now_playing_queue_empty)
-                NaviampNowPlayingTab.Related -> stringResource(nowPlaying.relatedEmptyLabel)
+                NaviampNowPlayingTab.Related -> nowPlaying.relatedEmptyLabel.resolve()
             },
             playlistChoices = nowPlaying.playlistChoices,
             useInlinePlaylistPicker = false,
@@ -2741,7 +2736,7 @@ private fun LyricsPanel(
         )
         when {
             nowPlaying.lyricsStatus != null -> Text(
-                nowPlaying.lyricsStatus,
+                nowPlaying.lyricsStatus.resolve(),
                 color = colors.mutedText,
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center,
@@ -3200,7 +3195,7 @@ fun AddToPlaylistDialog(
                                     Icon(NaviampIcons.Playlist, contentDescription = null, tint = colors.secondaryText, modifier = Modifier.size(17.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(playlist.name, color = colors.primaryText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        val subtitle = playlist.localizedSubtitle()
+                                        val subtitle = playlist.displaySubtitle()
                                         if (subtitle.isNotBlank()) {
                                             Text(subtitle, color = colors.mutedText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
@@ -3506,7 +3501,7 @@ fun SleepTimerDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (timer.active) {
-                    Text(timer.localizedLabel(), color = colors.secondaryText, fontSize = 12.sp)
+                    Text(timer.label.resolve(), color = colors.secondaryText, fontSize = 12.sp)
                 }
                 SleepTimerOptionRow(
                     requests = SleepTimerDurationOptions,
@@ -3637,7 +3632,7 @@ private fun NowPlayingItemList(
                 }?.let { action ->
                     NaviampActionSpec(
                         action = action,
-                        labelResource = if (item.favoriteActive) Res.string.playlist_item_unfavorite else Res.string.tv_favorite,
+                        label = NaviampLabel.Resource(if (item.favoriteActive) Res.string.playlist_item_unfavorite else Res.string.tv_favorite),
                     )
                 },
             )
@@ -3686,9 +3681,9 @@ private fun NowPlayingItemList(
                     NaviampCoverArt(item.coverArtUrl, colors, artworkSize, 4.dp, mediaKind = item.mediaKind)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(item.title, color = colors.primaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(item.localizedSubtitle(), color = colors.secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(item.displaySubtitle(), color = colors.secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    val meta = item.localizedMeta()
+                    val meta = item.displayMeta()
                     if (meta.isNotBlank()) {
                         Text(meta, color = colors.mutedText, fontSize = 10.sp)
                     }
@@ -3714,7 +3709,7 @@ private fun NowPlayingItemList(
                             ) {
                                 visibleRowActions.forEach { action ->
                                     NaviampDropdownMenuItem(
-                                        label = action.localizedLabel(),
+                                        label = action.label.resolve(),
                                         icon = if (action.action == NaviampAction.ToggleFavorite && item.favoriteActive) NaviampTransportIcons.HeartFilled else action.icon,
                                         enabled = action.enabled,
                                         onClick = {
@@ -3898,7 +3893,7 @@ private fun swipeVisual(
     destructive: Boolean = false,
     onTriggered: () -> Unit,
 ): TrackSwipeActionVisual = TrackSwipeActionVisual(
-    labelResource = labelResource,
+    label = NaviampLabel.Resource(labelResource),
     icon = icon,
     background = if (destructive) colors.error else colors.success,
     contentColor = if (destructive) colors.onError else colors.onSuccess,

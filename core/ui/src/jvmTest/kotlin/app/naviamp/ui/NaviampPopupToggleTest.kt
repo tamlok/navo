@@ -125,7 +125,7 @@ class NaviampPopupToggleTest {
         setContent {
             Box(Modifier.size(600.dp, 400.dp)) {
                 SwipeActionContainer(
-                    swipeRight = TrackSwipeActionVisual(Res.string.playlist_item_add_queue, NaviampIcons.Queue, Color.Green, onTriggered = { swiped++ }),
+                    swipeRight = TrackSwipeActionVisual(naviampLabel(Res.string.playlist_item_add_queue), NaviampIcons.Queue, Color.Green, onTriggered = { swiped++ }),
                 ) { modifier ->
                     TrackRow(
                         track = SharedTrackRowUi("song", "Song", "Artist"), colors = NaviampColors(),

@@ -688,7 +688,7 @@ internal fun TelevisionInternetRadio(
             }
         }
         header(controls)
-        screen.status?.let { Text(it, color = colors.secondaryText, fontSize = 15.sp) }
+        screen.status?.let { Text(it.resolve(), color = colors.secondaryText, fontSize = 15.sp) }
         if (stations.isEmpty()) {
             Text(
                 if (screen.refreshing) stringResource(Res.string.tv_loading_internet_radio) else stringResource(Res.string.tv_no_internet_radio_stations_are_saved),
@@ -943,7 +943,7 @@ internal fun TelevisionPlaylists(
                 modifier = headerModifier,
             )
         }
-        screen.status?.let { Text(it, color = colors.secondaryText, fontSize = 15.sp) }
+        screen.status?.let { Text(it.resolve(), color = colors.secondaryText, fontSize = 15.sp) }
         if (playlists.isEmpty()) {
             Text(stringResource(Res.string.playlist_membership_empty), color = colors.secondaryText, fontSize = 20.sp)
         } else {
@@ -1055,7 +1055,7 @@ internal fun TelevisionSearch(
                 TelevisionMediaGridItem(
                     key = "artist:${artist.id}",
                     title = artist.title,
-                    subtitle = artist.localizedSubtitle(),
+                    subtitle = artist.displaySubtitle(),
                     coverArtUrl = artist.coverArtUrl,
                     mediaKind = SharedMediaItemKind.Artist,
                     action = {
@@ -1126,7 +1126,7 @@ internal fun TelevisionSearch(
                 )
             }
         }
-        screen.status?.let { Text(it, color = colors.secondaryText, fontSize = 15.sp) }
+        screen.status?.takeUnless { it == app.naviamp.domain.provider.SearchStatus.Searching }?.let { Text(it.label().resolve(), color = colors.secondaryText, fontSize = 15.sp) }
         if (items.isNotEmpty()) {
             TelevisionMediaGrid(
                 items = items,
@@ -1663,7 +1663,7 @@ internal fun TelevisionNowPlaying(
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(
-                            nowPlaying.localizedTitle(),
+                            nowPlaying.displayTitle(),
                             color = colors.primaryText,
                             fontSize = 38.sp,
                             lineHeight = 43.sp,
@@ -1672,7 +1672,7 @@ internal fun TelevisionNowPlaying(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            nowPlaying.localizedSubtitle(),
+                            nowPlaying.displaySubtitle(),
                             color = colors.secondaryText,
                             fontSize = 25.sp,
                             maxLines = 1,
@@ -1955,8 +1955,8 @@ private fun TelevisionNowPlayingQueue(
     val listState = rememberLazyListState()
     val currentFocusRequester = remember { FocusRequester() }
     val upcomingFocusRequesters = remember(upcoming.size) { List(upcoming.size) { FocusRequester() } }
-    val currentTitle = nowPlaying.localizedTitle()
-    val currentSubtitle = nowPlaying.localizedSubtitle()
+    val currentTitle = nowPlaying.displayTitle()
+    val currentSubtitle = nowPlaying.displaySubtitle()
     val currentItem = remember(nowPlaying.id, nowPlaying.isLive, nowPlaying.queueCurrentIndex, currentTitle, currentSubtitle) {
         NaviampNowPlayingItemUi(
             id = if (nowPlaying.isLive) {
@@ -2167,9 +2167,9 @@ private fun TelevisionQueueRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(item.localizedSubtitle(), color = colors.secondaryText, fontSize = 13.sp, maxLines = 1)
+            Text(item.displaySubtitle(), color = colors.secondaryText, fontSize = 13.sp, maxLines = 1)
         }
-        if (item.meta.isNotBlank()) Text(item.meta, color = colors.mutedText, fontSize = 12.sp)
+        if (item.displayMeta().isNotBlank()) Text(item.displayMeta(), color = colors.mutedText, fontSize = 12.sp)
         label?.let {
             Text(it, color = colors.primaryText, fontSize = 11.sp, fontWeight = FontWeight.Black)
         }
@@ -2200,7 +2200,7 @@ private fun TelevisionQueueActionsDialog(
             ) {
                 Text(stringResource(Res.string.tv_queue_actions), color = colors.primaryText, fontSize = 27.sp, fontWeight = FontWeight.Black)
                 Text(item.title, color = colors.primaryText, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text(item.localizedSubtitle(), color = colors.secondaryText, fontSize = 16.sp)
+                Text(item.displaySubtitle(), color = colors.secondaryText, fontSize = 16.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
                     actions.forEachIndexed { index, (action, label) ->
                         TelevisionDialogAction(
@@ -2237,7 +2237,7 @@ internal fun TelevisionMiniPlayer(
             NaviampCoverArt(nowPlaying.coverArtUrl, colors, 36.dp, 6.dp, mediaKind = if (nowPlaying.isLive) SharedMediaItemKind.RadioStation else SharedMediaItemKind.Track)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    nowPlaying.localizedTitle(),
+                    nowPlaying.displayTitle(),
                     color = colors.primaryText,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
@@ -2245,7 +2245,7 @@ internal fun TelevisionMiniPlayer(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    nowPlaying.localizedSubtitle(),
+                    nowPlaying.displaySubtitle(),
                     color = colors.secondaryText,
                     fontSize = 12.sp,
                     maxLines = 1,
@@ -2276,7 +2276,7 @@ internal fun TelevisionLyrics(
     when {
         nowPlaying.lyricsLoading -> Spacer(modifier)
         nowPlaying.lyricsStatus != null -> Text(
-            nowPlaying.lyricsStatus,
+            nowPlaying.lyricsStatus.resolve(),
             color = colors.secondaryText,
             fontSize = 22.sp,
             modifier = modifier,

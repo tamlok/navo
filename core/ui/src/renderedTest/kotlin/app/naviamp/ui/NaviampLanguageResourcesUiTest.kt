@@ -19,7 +19,7 @@ import app.naviamp.ui.generated.resources.playlist_item_unfavorite
 import app.naviamp.ui.generated.resources.tv_favorite
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.getString
-import app.naviamp.domain.playback.SleepTimerTarget
+import app.naviamp.domain.playback.SleepTimerDisplay
 import app.naviamp.ui.generated.resources.ui_remove_album_favorite
 import app.naviamp.ui.generated.resources.ui_favorite_artist
 import app.naviamp.ui.generated.resources.download_stop_keeping_collection
@@ -131,15 +131,15 @@ class NaviampLanguageResourcesUiTest {
             artistRowActions(canFavorite = true).single() to Res.string.ui_favorite_artist,
             playlistRowActions(canKeepDownloaded = true, keepDownloadedActive = true).single() to Res.string.download_stop_keeping_collection,
             NaviampActionSpec(NaviampAction.SleepTimer,
-                sleepTimer = NaviampSleepTimerUi(active = true, target = SleepTimerTarget.TrackEnd)) to Res.string.ui_sleep_after_track,
+                label = SleepTimerDisplay.AfterTrack.label()) to Res.string.ui_sleep_after_track,
         )
         val duration = NaviampActionSpec(NaviampAction.SleepTimer,
-            sleepTimer = NaviampSleepTimerUi(active = true, target = SleepTimerTarget.Duration, remainingMillis = 61_000))
+            label = SleepTimerDisplay.Remaining(minutes = 1, seconds = 1).label())
         setContent {
             NaviampLocaleEnvironment(language, effect) {
                 Column {
-                    examples.forEachIndexed { index, (action, _) -> Text(action.localizedLabel(), Modifier.testTag("variant-$index")) }
-                    Text(duration.localizedLabel(), Modifier.testTag("duration"))
+                    examples.forEachIndexed { index, (action, _) -> Text(action.label.resolve(), Modifier.testTag("variant-$index")) }
+                    Text(duration.label.resolve(), Modifier.testTag("duration"))
                 }
             }
         }

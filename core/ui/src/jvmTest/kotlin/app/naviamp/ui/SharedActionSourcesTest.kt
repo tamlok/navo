@@ -2,142 +2,16 @@ package app.naviamp.ui
 
 import app.naviamp.domain.Album
 import app.naviamp.domain.AlbumId
-import app.naviamp.domain.AlbumDetails
 import app.naviamp.domain.Artist
-import app.naviamp.domain.ArtistDetails
 import app.naviamp.domain.ArtistId
-import app.naviamp.domain.InternetRadioStation
 import app.naviamp.domain.Playlist
 import app.naviamp.domain.Track
 import app.naviamp.domain.TrackId
-import app.naviamp.domain.popular.SimilarArtistCandidate
-import app.naviamp.domain.popular.SimilarArtistMatch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class SharedActionSourcesTest {
-    @Test
-    fun detailActionSourcesResolveSharedIdsWithoutLeakingDomainModelsToPanels() {
-        val selectedAlbum = album("selected")
-        val detailAlbum = album("detail")
-        val artistAlbum = album("artist-album")
-        val selectedArtist = Artist(ArtistId("selected-artist"), "Selected Artist")
-        val detailArtist = Artist(ArtistId("detail-artist"), "Detail Artist")
-        val detailTracks = listOf(track("first"), track("second"))
-        val popularTrack = track("popular")
-        val similarArtist = Artist(ArtistId("similar-local"), "Similar")
-        val similarMatch = SimilarArtistMatch(
-            candidate = SimilarArtistCandidate(
-                source = "test",
-                sourceArtistId = "similar-remote",
-                name = similarArtist.name,
-                externalUrl = "https://example.test/similar",
-            ),
-            matchedArtist = similarArtist,
-        )
-        val sources = SharedDetailActionSources(
-            selectedAlbum = selectedAlbum,
-            albumDetail = AlbumDetails(detailAlbum, detailTracks),
-            selectedArtist = selectedArtist,
-            artistDetail = ArtistDetails(detailArtist, listOf(artistAlbum)),
-            artistPopularTracks = listOf(popularTrack),
-            artistSimilarArtists = listOf(similarMatch),
-        )
-
-        assertEquals(detailAlbum, sources.album(detailAlbum.id.value))
-        assertEquals(artistAlbum, sources.album(artistAlbum.id.value))
-        assertEquals(detailArtist, sources.artist(detailArtist.id.value))
-        assertEquals(1 to detailTracks[1], sources.albumTrack("second"))
-        assertEquals(popularTrack, sources.popularTrack("popular"))
-        assertEquals(listOf(artistAlbum), sources.artistAlbums(listOf("artist-album", "missing")))
-        assertEquals(
-            similarArtist to "https://example.test/similar",
-            sources.similarArtist(
-                SharedSimilarArtistUi(
-                    id = "similar-remote",
-                    title = "Similar",
-                    localArtistId = "similar-local",
-                ),
-            ),
-        )
-    }
-
-    @Test
-    fun playlistActionSourcesPreserveTrackOrderAndRejectStaleRows() {
-        val playlist = Playlist("playlist", "Playlist", trackCount = 3)
-        val tracks = listOf(track("first"), track("second"), track("third"))
-        val sources = SharedPlaylistActionSources(
-            playlists = listOf(playlist),
-            playlistTracksById = mapOf(playlist.id to tracks),
-            selectedPlaylist = playlist,
-            selectedPlaylistTracks = tracks,
-        )
-
-        assertEquals(playlist, sources.playlist("playlist"))
-        assertEquals(1 to tracks[1], sources.selectedTrack("second"))
-        assertEquals(
-            listOf(tracks[2], tracks[0]),
-            sources.selectedTracks(listOf(sharedTrack("third"), sharedTrack("first"))),
-        )
-        assertNull(sources.selectedTracks(listOf(sharedTrack("first"), sharedTrack("missing"))))
-    }
-
-    @Test
-    fun internetRadioActionSourcesResolveCurrentIdsAndConvertEdits() {
-        val station = InternetRadioStation(
-            id = "station-1",
-            name = "Station",
-            streamUrl = "https://example.test/live",
-        )
-        val sources = SharedInternetRadioActionSources(listOf(station))
-
-        assertEquals(station, sources.station("station-1"))
-        assertNull(sources.station("stale-station"))
-        assertEquals(
-            InternetRadioStation(
-                id = "station-1",
-                name = "Updated",
-                streamUrl = "https://example.test/updated",
-            ),
-            sources.station(
-                NaviampInternetRadioStationEditUi(
-                    id = "station-1",
-                    name = " Updated ",
-                    streamUrl = " https://example.test/updated ",
-                ),
-            ),
-        )
-    }
-
-    @Test
-    fun resolvedTrackActionsDispatchTheCurrentDomainTrackAndRequestMetadata() {
-        val tracks = listOf(track("first"), track("second"))
-        var selected: Pair<Int, Track>? = null
-        var artistTarget: Triple<Track, String?, String?>? = null
-
-        handleResolvedTrackRowAction(
-            request = SharedTrackRowActionRequest(sharedTrack("second"), SharedTrackRowAction.Select),
-            tracks = tracks,
-            handlers = resolvedTrackHandlers(onSelect = { index, track -> selected = index to track }),
-        )
-        handleResolvedTrackRowAction(
-            request = SharedTrackRowActionRequest(
-                track = sharedTrack("first"),
-                action = SharedTrackRowAction.GoToArtist,
-                artistId = "artist-id",
-                artistName = "Artist Name",
-            ),
-            tracks = tracks,
-            handlers = resolvedTrackHandlers(
-                onGoToArtist = { track, id, name -> artistTarget = Triple(track, id, name) },
-            ),
-        )
-
-        assertEquals(1 to tracks[1], selected)
-        assertEquals(Triple(tracks[0], "artist-id", "Artist Name"), artistTarget)
-    }
-
     @Test
     fun playlistDetailDispatcherRequiresAndPreservesEveryVisibleAction() {
         val playlist = Playlist("playlist", "Playlist", trackCount = 3)
@@ -222,10 +96,6 @@ class SharedActionSourcesTest {
                 playlist,
                 handlers,
             ),
-        )
-        assertEquals(
-            "Playlist not found.",
-            playlistDetailActionDispatchStatus(PlaylistDetailActionDispatchResult.MissingPlaylist),
         )
     }
 
@@ -378,24 +248,6 @@ class SharedActionSourcesTest {
         )
     }
 
-    private fun resolvedTrackHandlers(
-        onSelect: (Int, Track) -> Unit = { _, _ -> },
-        onGoToArtist: (Track, String?, String?) -> Unit = { _, _, _ -> },
-    ) = ResolvedTrackRowActionHandlers(
-        onSelect = onSelect,
-        onPlayNext = {},
-        onStartRadio = { _, _ -> },
-        onPlayTrackRadioNext = {},
-        onAddTrackRadioToQueue = {},
-        onAddToQueue = { _, _ -> },
-        onDownload = { _, _ -> },
-        onAddToPlaylist = { _, _, _ -> },
-        onCreatePlaylistAndAdd = { _, _ -> },
-        onToggleFavorite = {},
-        onGoToAlbum = {},
-        onGoToArtist = onGoToArtist,
-    )
-
     private fun album(id: String): Album = Album(
         id = AlbumId(id),
         title = id,
@@ -415,6 +267,4 @@ class SharedActionSourcesTest {
         replayGain = null,
     )
 
-    private fun sharedTrack(id: String): SharedTrackRowUi =
-        SharedTrackRowUi(id = id, title = id, subtitle = "Artist")
 }

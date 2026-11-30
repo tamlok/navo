@@ -69,6 +69,7 @@ kotlin {
         commonMain {
             kotlin.srcDir(generatedNaviampVersionSources)
             dependencies {
+                api(project(":core:audio-tags"))
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.kotlinx.atomicfu)
                 implementation(libs.kotlinx.serialization.json)
@@ -77,6 +78,7 @@ kotlin {
         }
 
         commonTest.dependencies {
+            implementation(project(":core:audio-tags-fixtures"))
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
         }

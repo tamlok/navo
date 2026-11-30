@@ -78,10 +78,6 @@ fun naviampApplicationName(): String = stringResource(Res.string.app_name)
 fun naviampStatsWindowTitle(): String = stringResource(Res.string.stats_window_title)
 
 /** Native picker effects receive already-localized strings from the common UI owner. */
-suspend fun naviampSettingsImportTitle(): String = getString(Res.string.settings_sync_import_title)
-
-suspend fun naviampSettingsExportTitle(): String = getString(Res.string.settings_sync_export_title)
-
 /** [playbackProgress] is the presented timeline for whichever output plays, including a remote target. */
 @Composable
 @NonRestartableComposable
@@ -190,7 +186,7 @@ private fun NaviampSharedAppShellContent(
     val selectedRoute = shellChrome.selectedRoute
     val nowPlayingOpen = shellChrome.nowPlayingOpen
     val connection = connectionSettings.connection
-    val status = connection.status.orEmpty()
+    val status = connection.status?.text().orEmpty()
     val serverVersion = connection.serverVersion
     val connected = connection.connected
     val editingConnection = connection.editingConnection
@@ -204,11 +200,11 @@ private fun NaviampSharedAppShellContent(
     val savedConnections = connection.savedConnections
     val isConnectionFormOpen = connection.editingConnection
     val isConnecting = connection.isConnecting
-    val connectionStatus = connection.status
-    val settingsSyncStatus = settingsSync.status
+    val connectionStatus = connection.status?.text()
+    val settingsSyncStatus = settingsSync.statusText()
     val settingsSyncAutoExportEnabled = settingsSync.autoExportEnabled
     val availableMusicFolders = connection.availableMusicFolders
-    val musicFoldersStatus = connection.musicFoldersStatus
+    val musicFoldersStatus = if (connection.musicFoldersLoadFailed) stringResource(Res.string.connection_music_folders_failed) else null
     val hasSavedConnection = connection.hasSavedConnection
     val supportsReplayGain = playback.replayGainAvailable
     val supportsGapless = playback.gaplessAvailable
@@ -266,7 +262,7 @@ private fun NaviampSharedAppShellContent(
         }
     }
     LaunchedEffect(connection.statusIsError, connection.status, connection.errorOccurrence) {
-        if (connection.statusIsError && !connection.status.isNullOrBlank()) {
+        if (connection.statusIsError && connection.status != null) {
             outerContentScrollState.animateScrollTo(0)
         }
     }
@@ -713,7 +709,7 @@ internal fun ConnectedContent(
                 albumDetail.selectedAlbum.id,
             ),
             playlistChoices = playlistChoices,
-            playlistActionStatus = playlists.status,
+            playlistActionStatus = playlists.status?.resolve(),
         )
         artistDetail.selectedArtist != null -> NaviampArtistDetailContent(
             colors = colors,
@@ -725,7 +721,7 @@ internal fun ConnectedContent(
             groupAlbumsByReleaseType = interfaceSettings.groupAlbumsByReleaseType,
             actions = artistDetailActions,
             playlistChoices = playlistChoices,
-            playlistActionStatus = playlists.status,
+            playlistActionStatus = playlists.status?.resolve(),
             scrollState = artistDetailScrollState,
             appearanceState = artistAppearanceState,
         )
@@ -961,7 +957,7 @@ internal fun ConnectedContent(
     if (saveSonicPathDialogOpen) {
         SaveQueueAsPlaylistDialog(
             colors = colors,
-            status = playlists.status,
+            status = playlists.status?.resolve(),
             title = stringResource(Res.string.generated_radio_save_playlist),
             description = stringResource(Res.string.sonic_path_save_description),
             onDismissRequest = { saveSonicPathDialogOpen = false },
@@ -974,7 +970,7 @@ internal fun ConnectedContent(
     if (saveSonicMixDialogOpen) {
         SaveQueueAsPlaylistDialog(
             colors = colors,
-            status = playlists.status,
+            status = playlists.status?.resolve(),
             title = stringResource(Res.string.generated_radio_save_playlist),
             description = stringResource(Res.string.sonic_mix_save_description),
             onDismissRequest = { saveSonicMixDialogOpen = false },
@@ -1053,6 +1049,7 @@ internal fun NowPlayingUi.withCastOutput(
     castSelected = cast.selected,
     remoteOutputDeviceName = if (cast.selected) cast.selectedTargetName else remoteOutputDeviceName,
     stateLabel = unavailableLabel ?: stateLabel,
+    playbackState = playbackState.takeIf { unavailableLabel == null },
     playbackOutputs = if (cast.selected) playbackOutputs.map { it.copy(selected = false) } else playbackOutputs,
 )
 
@@ -1133,12 +1130,12 @@ fun NaviampSettingsContent(
         isConnectionFormOpen = connection.editingConnection,
         editingSavedConnection = connection.editingSavedConnection,
         isConnecting = connection.isConnecting,
-        connectionStatus = connection.status,
+        connectionStatus = connection.status?.text(),
         connectionStatusIsError = connection.statusIsError,
         connectionErrorOccurrence = connection.errorOccurrence,
-        settingsSyncStatus = settingsSync.status,
+        settingsSyncStatus = settingsSync.statusText(),
         availableMusicFolders = connection.availableMusicFolders,
-        musicFoldersStatus = connection.musicFoldersStatus,
+        musicFoldersStatus = if (connection.musicFoldersLoadFailed) stringResource(Res.string.connection_music_folders_failed) else null,
         connectionForm = connection.form,
         saveWithoutReconnect = connection.saveWithoutReconnect,
         hasSavedConnection = connection.hasSavedConnection,
@@ -1246,7 +1243,7 @@ fun NaviampMiniNowPlaying(
                         mediaKind = if (playing?.isLive == true) SharedMediaItemKind.RadioStation else SharedMediaItemKind.Track)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
-                            playing?.title ?: stringResource(Res.string.mini_player_empty_title),
+                            playing?.displayTitle() ?: stringResource(Res.string.mini_player_empty_title),
                             color = colors.primaryText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1254,7 +1251,7 @@ fun NaviampMiniNowPlaying(
                             fontSize = 12.sp,
                         )
                         Text(
-                            playing?.subtitle ?: stringResource(Res.string.mini_player_empty_subtitle),
+                            playing?.displaySubtitle() ?: stringResource(Res.string.mini_player_empty_subtitle),
                             color = colors.playerSecondaryText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

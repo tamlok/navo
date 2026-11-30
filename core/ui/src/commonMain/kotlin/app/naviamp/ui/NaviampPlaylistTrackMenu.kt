@@ -49,8 +49,8 @@ internal fun playlistTrackSongActions(track: SharedTrackRowUi, capabilities: Pla
     ).mapNotNull { spec ->
         when (spec.action) {
             NaviampAction.PlayTrackRadioNext, NaviampAction.AddTrackRadioToQueue -> null
-            NaviampAction.AddToPlaylist -> spec.copy(labelResource = Res.string.playlist_item_add_to_playlist)
-            NaviampAction.AddToQueue -> spec.copy(labelResource = Res.string.playlist_item_add_queue)
+            NaviampAction.AddToPlaylist -> spec.copy(label = naviampLabel(Res.string.playlist_item_add_to_playlist))
+            NaviampAction.AddToQueue -> spec.copy(label = naviampLabel(Res.string.playlist_item_add_queue))
             else -> spec
         }
     }
@@ -102,7 +102,7 @@ internal fun PlaylistTrackOverflowMenu(
             else -> null
         }
         NaviampRowMenuItem(
-            label = spec.localizedLabel(),
+            label = spec.label.resolve(),
             icon = if (spec.action == NaviampAction.ToggleFavorite && track.favoriteActive) NaviampTransportIcons.HeartFilled else spec.icon,
             onClick = {
                 when (action) {

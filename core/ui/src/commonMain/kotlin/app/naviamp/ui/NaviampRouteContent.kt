@@ -1,4 +1,5 @@
 package app.naviamp.ui
+import app.naviamp.domain.provider.SearchStatus
 import app.naviamp.ui.generated.resources.*
 
 import androidx.compose.foundation.background
@@ -70,7 +71,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.naviamp.ui.generated.resources.Res
-import app.naviamp.ui.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.launch
 import app.naviamp.domain.settings.HomeSectionLayout
@@ -1189,7 +1189,7 @@ private fun MixBuilderRow(
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                builder.localizedTitle(),
+                builder.displayTitle(),
                 color = colors.primaryText,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -1197,7 +1197,7 @@ private fun MixBuilderRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                builder.localizedSubtitle(),
+                builder.displaySubtitle(),
                 color = colors.secondaryText,
                 fontSize = 11.sp,
                 maxLines = 1,
@@ -1251,7 +1251,8 @@ fun NaviampSearchContent(
     val query = screen.query
     val results = screen.results
     val searchFocusRequester = remember { FocusRequester() }
-    val mediaMenuItems: @Composable (SharedMediaItemUi, SharedMediaItemKind, List<NaviampActionSpec>) -> List<NaviampRowMenuItem> =
+    val labelText = rememberNaviampLabelText()
+    val mediaMenuItems: (SharedMediaItemUi, SharedMediaItemKind, List<NaviampActionSpec>) -> List<NaviampRowMenuItem> =
         { item, kind, specs ->
             specs.mapNotNull { spec ->
                 val command = when (kind) {
@@ -1261,7 +1262,7 @@ fun NaviampSearchContent(
                 }
                 command?.let {
                     NaviampRowMenuItem(
-                        label = spec.localizedLabel(),
+                        label = labelText(spec.label),
                         icon = spec.icon,
                         onClick = { mediaActions.onMediaItemAction(NaviampMediaItemActionRequest(item, it)) },
                         enabled = spec.enabled,
@@ -1324,8 +1325,8 @@ fun NaviampSearchContent(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
         ) {
-            screen.status?.let { status ->
-                Text(status, color = colors.secondaryText, fontSize = 12.sp)
+            screen.status?.takeUnless { it == SearchStatus.Searching }?.let { status ->
+                Text(status.label().resolve(), color = colors.secondaryText, fontSize = 12.sp)
             }
             if (screen.searching) {
                 Text(stringResource(Res.string.search_searching), color = colors.secondaryText, fontSize = 12.sp)
@@ -1813,7 +1814,7 @@ fun NaviampLibraryContent(
                         }
                         command?.let {
                         NaviampRowMenuItem(
-                            label = spec.localizedLabel(),
+                            label = spec.label.resolve(),
                             icon = spec.icon,
                             onClick = {
                                 mediaActions.onMediaItemAction(NaviampMediaItemActionRequest(item, it))
@@ -2031,9 +2032,9 @@ fun NaviampDownloadsContent(
                 )
             }
         }
-        screen.status?.takeIf { it.isNotBlank() }?.let { message ->
+        screen.status?.let { status ->
             item {
-                Text(message, color = colors.secondaryText, fontSize = 12.sp)
+                Text(status.label.resolve(), color = colors.secondaryText, fontSize = 12.sp)
             }
         }
         if (downloads.isEmpty()) {
@@ -2077,7 +2078,7 @@ fun NaviampDownloadsContent(
                     items = downloadRowActions(canRemove = true, canAddToPlaylist = true).mapNotNull { action ->
                         when (action.action) {
                             NaviampAction.AddToPlaylist -> NaviampRowMenuItem(
-                                label = action.localizedLabel(),
+                                label = action.label.resolve(),
                                 icon = action.icon,
                                 onClick = {
                                     handleDownloadAction(
@@ -2087,7 +2088,7 @@ fun NaviampDownloadsContent(
                                 enabled = action.enabled,
                             )
                             NaviampAction.RemoveDownload -> NaviampRowMenuItem(
-                                label = action.localizedLabel(),
+                                label = action.label.resolve(),
                                 icon = action.icon,
                                 onClick = {
                                     handleDownloadAction(
@@ -2155,7 +2156,7 @@ fun NaviampDownloadsContent(
 }
 
 @Composable
-private fun DownloadJobCard(
+internal fun DownloadJobCard(
     colors: NaviampColors,
     job: NaviampDownloadJobUi,
     onCancel: () -> Unit,
@@ -2171,8 +2172,8 @@ private fun DownloadJobCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(job.label, color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(job.statusLabel, color = colors.secondaryText, fontSize = 11.sp)
+                Text(downloadJobTitle(job), color = colors.primaryText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(downloadJobStatusText(job), color = colors.secondaryText, fontSize = 11.sp)
             }
             val jobActionColors = ButtonDefaults.textButtonColors(
                 containerColor = colors.primaryText.copy(alpha = 0.14f),
@@ -2191,12 +2192,13 @@ private fun DownloadJobCard(
             color = colors.primaryText,
             trackColor = colors.mutedText.copy(alpha = 0.25f),
         )
-        job.activeItemLabel?.let { label ->
-            Text(label, color = colors.secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        job.activeTrackTitle?.let { title ->
+            Text(stringResource(Res.string.downloads_job_downloading, title), color = colors.secondaryText, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        job.failedItemLabel?.let { label ->
+        job.failedTrackTitle?.let { title ->
             Text(
-                label,
+                stringResource(Res.string.downloads_job_item_failed, title,
+                    downloadFailureText(job.failureMessage)),
                 color = colors.secondaryText,
                 fontSize = 11.sp,
             )

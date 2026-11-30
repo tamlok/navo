@@ -247,7 +247,7 @@ private fun SwipeTestSurface(
 }
 
 private fun testVisual(onTriggered: () -> Unit) = TrackSwipeActionVisual(
-    labelResource = Res.string.playlist_item_add_queue,
+    label = naviampLabel(Res.string.playlist_item_add_queue),
     icon = NaviampIcons.Queue,
     background = Color.Green,
     onTriggered = onTriggered,

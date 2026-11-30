@@ -92,11 +92,7 @@ class NaviampCoreOfflinePlaylistActionsTest {
             override suspend fun clearActiveSession() = Unit
         }
         val transactions = NaviampCorePlaylistTransactionController(store, source, browse, effects, effects, effects,
-            sessionPort = sessionPort,
-            messages = NaviampCorePlaylistMessages(
-                offlineActionUnavailable = { "test: reconnect" },
-                offlineNothingPlayable = { "test: nothing playable" },
-            ))
+            sessionPort = sessionPort)
         fixture = Fixture(store, browse, transactions, effects, local)
         return fixture
     }
@@ -141,9 +137,9 @@ class NaviampCoreOfflinePlaylistActionsTest {
         assertEquals(NaviampOfflineAvailabilityUi(0, 2), item.offlineAvailability)
 
         fixture.detail(item, NaviampPlaylistDetailCommand.Play(shuffle = false))
-        assertEquals("test: nothing playable", fixture.status())
+        assertEquals(app.naviamp.ui.NaviampPlaylistStatus.OfflineNothingPlayable, fixture.status())
         fixture.detail(item, NaviampPlaylistDetailCommand.AddToQueue)
-        assertEquals("test: nothing playable", fixture.status())
+        assertEquals(app.naviamp.ui.NaviampPlaylistStatus.OfflineNothingPlayable, fixture.status())
         assertTrue(fixture.effects.played.isEmpty() && fixture.effects.queued.isEmpty())
     }
 
@@ -180,12 +176,12 @@ class NaviampCoreOfflinePlaylistActionsTest {
         )) {
             fixture.store.updateShell { it.copy(playlistDetail = it.playlistDetail.copy(status = null)) }
             fixture.detail(item, command)
-            assertEquals("test: reconnect", fixture.status(), command.toString())
+            assertEquals(app.naviamp.ui.NaviampPlaylistStatus.OfflineActionUnavailable, fixture.status(), command.toString())
         }
-        val failure = assertFailsWith<IllegalStateException> {
+        assertFailsWith<IllegalStateException> {
             fixture.transactions.execute(NaviampCoreCommand.Playlists.UpdateTracks(item, emptyList(), null))
         }
-        assertEquals("test: reconnect", failure.message)
+        assertEquals(app.naviamp.ui.NaviampPlaylistStatus.OfflineActionUnavailable, fixture.status())
         assertEquals(false, item.canEditPlaylist)
         assertEquals(false, item.canManagePlaylist)
     }

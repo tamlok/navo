@@ -1,9 +1,8 @@
 package app.naviamp.ui
 
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.vector.ImageVector
 import app.naviamp.ui.generated.resources.*
-import app.naviamp.domain.playback.SleepTimerTarget
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -47,14 +46,16 @@ enum class NaviampAction(
     ChangeVisualizer(Res.string.ui_change_visualizer, NaviampTransportIcons.Visualizer),
     HideVisualizer(Res.string.ui_show_album_art, NaviampIcons.Album),
     TrackPreference(Res.string.ui_track_preference, NaviampTransportIcons.Heart),
+    ;
+
+    val label: NaviampLabel get() = NaviampLabel.Resource(labelResource)
 }
 
 data class NaviampActionSpec(
     val action: NaviampAction,
-    val labelResource: StringResource = action.labelResource,
+    val label: NaviampLabel = action.label,
     val icon: ImageVector = action.icon,
     val enabled: Boolean = true,
-    val sleepTimer: NaviampSleepTimerUi? = null,
 )
 
 fun trackRowActions(
@@ -67,12 +68,12 @@ fun trackRowActions(
     hasAlbum: Boolean = false,
     hasArtist: Boolean = false,
     canShowDetails: Boolean = true,
-    playAfterCurrentGroupLabel: StringResource = NaviampAction.PlayNext.labelResource,
-    playImmediatelyNextLabel: StringResource = NaviampAction.PlayNextTrack.labelResource,
+    playAfterCurrentGroupLabel: String? = null,
+    playImmediatelyNextLabel: String? = null,
 ): List<NaviampActionSpec> =
     listOfNotNull(
-        NaviampAction.PlayNext.takeIf { canAddToQueue }?.toSpec(labelResource = playAfterCurrentGroupLabel),
-        NaviampAction.PlayNextTrack.takeIf { canAddToQueue }?.toSpec(labelResource = playImmediatelyNextLabel),
+        NaviampAction.PlayNext.takeIf { canAddToQueue }?.toSpec(label = playAfterCurrentGroupLabel.orLabel(NaviampAction.PlayNext)),
+        NaviampAction.PlayNextTrack.takeIf { canAddToQueue }?.toSpec(label = playImmediatelyNextLabel.orLabel(NaviampAction.PlayNextTrack)),
         NaviampAction.StartTrackRadio.takeIf { canStartRadio }?.toSpec(),
         NaviampAction.PlayTrackRadioNext.takeIf { canStartRadio }?.toSpec(),
         NaviampAction.AddTrackRadioToQueue.takeIf { canStartRadio }?.toSpec(),
@@ -80,7 +81,7 @@ fun trackRowActions(
         NaviampAction.AddToQueue.takeIf { canAddToQueue }?.toSpec(),
         NaviampAction.AddToPlaylist.takeIf { canAddToPlaylist }?.toSpec(),
         NaviampAction.ToggleFavorite.takeIf { canToggleFavorite }?.toSpec(
-            labelResource = if (favoriteActive) Res.string.playlist_item_unfavorite else Res.string.tv_favorite,
+            label = NaviampLabel.Resource(if (favoriteActive) Res.string.playlist_item_unfavorite else Res.string.tv_favorite),
         ),
         NaviampAction.GoToAlbum.takeIf { hasAlbum }?.toSpec(),
         NaviampAction.GoToArtist.takeIf { hasArtist }?.toSpec(),
@@ -88,12 +89,12 @@ fun trackRowActions(
     )
 
 fun queueRowActions(
-    playAfterCurrentGroupLabel: StringResource = NaviampAction.PlayNext.labelResource,
-    playImmediatelyNextLabel: StringResource = NaviampAction.PlayNextTrack.labelResource,
+    playAfterCurrentGroupLabel: String? = null,
+    playImmediatelyNextLabel: String? = null,
 ): List<NaviampActionSpec> =
     listOf(
-        NaviampAction.PlayNext.toSpec(labelResource = playAfterCurrentGroupLabel),
-        NaviampAction.PlayNextTrack.toSpec(labelResource = playImmediatelyNextLabel),
+        NaviampAction.PlayNext.toSpec(label = playAfterCurrentGroupLabel.orLabel(NaviampAction.PlayNext)),
+        NaviampAction.PlayNextTrack.toSpec(label = playImmediatelyNextLabel.orLabel(NaviampAction.PlayNextTrack)),
         NaviampAction.StartTrackRadio.toSpec(),
         NaviampAction.PlayTrackRadioNext.toSpec(),
         NaviampAction.AddTrackRadioToQueue.toSpec(),
@@ -104,8 +105,8 @@ fun queueRowActions(
     )
 
 fun upNextQueueRowActions(
-    playAfterCurrentGroupLabel: StringResource = NaviampAction.PlayNext.labelResource,
-    playImmediatelyNextLabel: StringResource = NaviampAction.PlayNextTrack.labelResource,
+    playAfterCurrentGroupLabel: String? = null,
+    playImmediatelyNextLabel: String? = null,
 ): List<NaviampActionSpec> =
     listOf(NaviampAction.RemoveFromQueue.toSpec()) + queueRowActions(
         playAfterCurrentGroupLabel,
@@ -113,8 +114,8 @@ fun upNextQueueRowActions(
     )
 
 fun relatedTrackRowActions(
-    playAfterCurrentGroupLabel: StringResource = NaviampAction.PlayNext.labelResource,
-    playImmediatelyNextLabel: StringResource = NaviampAction.PlayNextTrack.labelResource,
+    playAfterCurrentGroupLabel: String? = null,
+    playImmediatelyNextLabel: String? = null,
 ): List<NaviampActionSpec> =
     listOf(
         NaviampAction.AddToQueue.toSpec(),
@@ -134,7 +135,7 @@ fun albumRowActions(
         NaviampAction.AddToQueue.takeIf { canAddToQueue }?.toSpec(),
         NaviampAction.AddToPlaylist.takeIf { canAddToPlaylist }?.toSpec(),
         NaviampAction.ToggleFavorite.takeIf { canFavorite }?.toSpec(
-            labelResource = if (favoriteActive) Res.string.ui_remove_album_favorite else Res.string.ui_favorite_album,
+            label = NaviampLabel.Resource(if (favoriteActive) Res.string.ui_remove_album_favorite else Res.string.ui_favorite_album),
         ),
     )
 
@@ -150,7 +151,7 @@ fun artistRowActions(
         NaviampAction.AddToQueue.takeIf { canAddToQueue }?.toSpec(),
         NaviampAction.AddToPlaylist.takeIf { canAddToPlaylist }?.toSpec(),
         NaviampAction.ToggleFavorite.takeIf { canFavorite }?.toSpec(
-            labelResource = if (favoriteActive) Res.string.ui_remove_artist_favorite else Res.string.ui_favorite_artist,
+            label = NaviampLabel.Resource(if (favoriteActive) Res.string.ui_remove_artist_favorite else Res.string.ui_favorite_artist),
         ),
     )
 
@@ -180,19 +181,19 @@ fun playlistRowActions(
     canRename: Boolean = false,
     canEditSmartPlaylist: Boolean = false,
     canDuplicateSmartPlaylist: Boolean = false,
-    duplicateSmartPlaylistLabel: StringResource = NaviampAction.DuplicateSmartPlaylist.labelResource,
+    duplicateSmartPlaylistLabel: String? = null,
     canDelete: Boolean = false,
 ): List<NaviampActionSpec> =
     listOfNotNull(
         NaviampAction.DownloadPlaylist.takeIf { canDownload }?.toSpec(),
         NaviampAction.KeepPlaylistDownloaded.takeIf { canKeepDownloaded }?.toSpec(
-            labelResource = if (keepDownloadedActive) Res.string.download_stop_keeping_collection else Res.string.download_keep_collection,
+            label = NaviampLabel.Resource(if (keepDownloadedActive) Res.string.download_stop_keeping_collection else Res.string.download_keep_collection),
         ),
         NaviampAction.AddToQueue.takeIf { canAddToQueue }?.toSpec(),
         NaviampAction.AddPlaylistToPlaylist.takeIf { canAddToPlaylist }?.toSpec(),
         NaviampAction.RenamePlaylist.takeIf { canRename }?.toSpec(),
         NaviampAction.EditSmartPlaylist.takeIf { canEditSmartPlaylist }?.toSpec(),
-        NaviampAction.DuplicateSmartPlaylist.takeIf { canDuplicateSmartPlaylist }?.toSpec(labelResource = duplicateSmartPlaylistLabel),
+        NaviampAction.DuplicateSmartPlaylist.takeIf { canDuplicateSmartPlaylist }?.toSpec(label = duplicateSmartPlaylistLabel.orLabel(NaviampAction.DuplicateSmartPlaylist)),
         NaviampAction.DeletePlaylist.takeIf { canDelete }?.toSpec(),
     )
 
@@ -221,9 +222,9 @@ fun nowPlayingTrackMenuActions(
     canAddToPlaylist: Boolean,
     canSaveQueueAsPlaylist: Boolean,
     canEmptyQueue: Boolean,
-    sleepTimer: NaviampSleepTimerUi,
+    sleepTimerLabel: String?,
     canStartRadio: Boolean = false,
-    detailsLabel: StringResource = NaviampAction.TrackDetails.labelResource,
+    detailsLabel: String? = null,
     canPlaySomethingNew: Boolean = false,
 ): List<NaviampActionSpec> =
     listOfNotNull(
@@ -231,41 +232,42 @@ fun nowPlayingTrackMenuActions(
         NaviampAction.PlaySomethingNew.takeIf { canPlaySomethingNew }?.toSpec(),
         NaviampAction.ChangeVisualizer.toSpec(enabled = visualizerAvailable),
         NaviampAction.DownloadTrack.toSpec(enabled = !isLive),
-        NaviampAction.TrackDetails.toSpec(labelResource = detailsLabel, enabled = hasDetails),
+        NaviampAction.TrackDetails.toSpec(label = detailsLabel.orLabel(NaviampAction.TrackDetails), enabled = hasDetails),
         NaviampAction.GoToAlbum.toSpec(enabled = !isLive),
         NaviampAction.GoToArtist.toSpec(enabled = !isLive),
         NaviampAction.AddToPlaylist.toSpec(enabled = canAddToPlaylist),
         NaviampAction.SaveQueueAsPlaylist.toSpec(enabled = canSaveQueueAsPlaylist),
         NaviampAction.EmptyQueue.toSpec(enabled = canEmptyQueue),
-        NaviampActionSpec(NaviampAction.SleepTimer, sleepTimer = sleepTimer),
+        NaviampAction.SleepTimer.toSpec(label = sleepTimerLabel.orLabel(NaviampAction.SleepTimer)),
     )
 
+private fun String?.orLabel(action: NaviampAction): NaviampLabel = this?.let(NaviampLabel::Resolved) ?: action.label
+
 fun NaviampAction.toSpec(
-    labelResource: StringResource = this.labelResource,
+    label: NaviampLabel = this.label,
     enabled: Boolean = true,
 ): NaviampActionSpec =
-    NaviampActionSpec(action = this, labelResource = labelResource, icon = icon, enabled = enabled)
+    NaviampActionSpec(action = this, label = label, icon = icon, enabled = enabled)
 
-@Composable
-fun NaviampActionSpec.localizedLabel(): String =
-    sleepTimer?.localizedLabel() ?: stringResource(labelResource)
+/** Every resource a catalog label can name, including the toggled favorite and download variants. */
+private val naviampActionLabelResources: List<StringResource> = NaviampAction.entries.map { it.labelResource } + listOf(
+    Res.string.playlist_item_unfavorite,
+    Res.string.ui_favorite_album, Res.string.ui_remove_album_favorite,
+    Res.string.ui_favorite_artist, Res.string.ui_remove_artist_favorite,
+    Res.string.download_stop_keeping_collection,
+)
 
+/** Resolves catalog labels in the selected language from code that builds menus outside composition. */
 @Composable
-fun NaviampSleepTimerUi.localizedLabel(): String {
-    if (!active) return stringResource(Res.string.ui_sleep_timer)
-    return when (target) {
-        SleepTimerTarget.Duration -> remainingMillis?.let { millis ->
-            val seconds = (millis.coerceAtLeast(0L) / 1_000L) + if (millis % 1_000L > 0) 1L else 0L
-            val duration = if (seconds >= 60L) {
-                stringResource(Res.string.ui_timer_minutes_seconds, seconds / 60L, (seconds % 60L).toString().padStart(2, '0'))
-            } else {
-                stringResource(Res.string.settings_seconds_short, seconds)
-            }
-            stringResource(Res.string.ui_sleep_in_duration, duration)
-        } ?: stringResource(Res.string.ui_sleep_timer)
-        SleepTimerTarget.TrackEnd -> stringResource(Res.string.ui_sleep_after_track)
-        SleepTimerTarget.AlbumEnd -> stringResource(Res.string.ui_sleep_after_album)
-        SleepTimerTarget.QueueEnd -> stringResource(Res.string.ui_sleep_after_queue)
-        null -> stringResource(Res.string.ui_sleep_timer)
+fun rememberNaviampLabelText(): (NaviampLabel) -> String {
+    val texts = naviampActionLabelResources.distinct().associateWith { stringResource(it) }
+    return { label ->
+        when (label) {
+            is NaviampLabel.Resource -> texts[label.resource]?.takeIf { label.arguments.isEmpty() }
+                ?: error("Unregistered catalog label: ${label.resource.key}")
+            is NaviampLabel.Plural -> error("Catalog labels have no counts: ${label.resource.key}")
+            is NaviampLabel.Resolved -> label.text
+            is NaviampLabel.Status -> error("Catalog labels are not statuses")
+        }
     }
 }

@@ -92,7 +92,7 @@ data class NaviampCoreNowPlayingSidecars(
     val fileAudioInfo: app.naviamp.domain.AudioInfo? = null,
     val lyrics: Lyrics? = null,
     val lyricsAvailableTiming: LyricsTiming? = null,
-    val lyricsStatus: String? = null,
+    val lyricsStatus: app.naviamp.ui.NaviampLabel? = null,
     val lyricsLoading: Boolean = false,
     val streamMetadata: PlaybackStreamMetadata = PlaybackStreamMetadata(),
     val visualizerFrame: PlaybackVisualizerFrame? = null,

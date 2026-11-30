@@ -23,6 +23,7 @@ import app.naviamp.domain.radio.RadioDjPreset
 import app.naviamp.domain.settings.NowPlayingDisplaySettings
 import app.naviamp.domain.settings.InterfaceSettings
 import app.naviamp.domain.waveform.AudioWaveform
+import app.naviamp.ui.generated.resources.*
 import kotlinx.coroutines.flow.StateFlow
 import app.naviamp.ui.generated.resources.Res
 import app.naviamp.ui.generated.resources.mini_player_empty_subtitle
@@ -39,7 +40,6 @@ data class NaviampNowPlayingPresentationUi(
 )
 
 data class NaviampNowPlayingContentInput(
-    val stateLabel: String,
     val playbackEngineName: String? = null,
     val capabilities: NowPlayingTrackCapabilities,
     val nowPlayingTrack: Track?,
@@ -47,7 +47,7 @@ data class NaviampNowPlayingContentInput(
     val nowPlayingAudioTags: List<AudioTag>?,
     val nowPlayingLyrics: Lyrics?,
     val nowPlayingLyricsAvailableTiming: LyricsTiming? = null,
-    val nowPlayingLyricsStatus: String?,
+    val nowPlayingLyricsStatus: NaviampLabel?,
     val nowPlayingStreamMetadata: PlaybackStreamMetadata,
     val lyricsVisible: Boolean,
     val visualizerAvailable: Boolean,
@@ -83,7 +83,7 @@ data class NaviampNowPlayingContentInput(
     val activeRadioDjId: String?,
     val playlistChoices: List<NaviampPlaylistChoiceUi> = emptyList(),
     val useInlinePlaylistPicker: Boolean = true,
-    val playlistActionStatus: String? = null,
+    val playlistActionStatus: NaviampLabel? = null,
 )
 
 data class NaviampNowPlayingPresentationInput(
@@ -142,7 +142,7 @@ fun rememberNaviampNowPlayingPresentation(
 private fun NaviampNowPlayingContentInput.toMiniNowPlayingUi(): NowPlayingUi? =
     nowPlayingTrack?.toMiniNowPlayingUi(
         MiniNowPlayingUiConfig(
-            stateLabel = stateLabel,
+            playbackState = playbackState,
             coverArtUrl = coverArtUrl,
             albumCoverArtUrl = albumCoverArtUrl,
             isPlaying = playbackState == PlaybackState.Playing,
@@ -189,7 +189,6 @@ private fun NaviampNowPlayingContentInput.toNowPlayingUi(
             queueSnapshot = playbackQueue,
         )
     } ?: nowPlayingTrack?.toTrackNowPlayingUi(
-        stateLabel = stateLabel,
         coverArtUrl = coverArtUrl,
         albumCoverArtUrl = albumCoverArtUrl,
         albumReleaseYear = albumReleaseYear,
@@ -237,9 +236,9 @@ private fun NaviampNowPlayingContentInput.toNowPlayingUi(
     ) ?: NowPlayingUi(
         title = "",
         subtitle = "",
-        titleResource = Res.string.mini_player_empty_subtitle,
-        subtitleResource = if (isLiveStream) Res.string.tv_library_internet_radio else Res.string.mini_player_empty_title,
-        stateLabel = stateLabel,
+        subtitleLabel = naviampLabel(Res.string.media_internet_radio).takeIf { isLiveStream },
+        queueEmpty = !isLiveStream,
+        playbackState = playbackState,
         coverArtUrl = coverArtUrl,
         volumePercent = volumePercent,
         isPlaying = playbackState == PlaybackState.Playing,

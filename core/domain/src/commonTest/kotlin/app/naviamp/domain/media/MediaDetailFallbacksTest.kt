@@ -256,14 +256,6 @@ class MediaDetailFallbacksTest {
     }
 
     @Test
-    fun artistDetailStatusHelpersMatchSharedCopy() {
-        assertEquals("Loading artist...", artistDetailLoadingStatus(null))
-        assertEquals("Loading Artist...", artistDetailLoadingStatus("Artist"))
-        assertEquals("Could not load artist.", artistDetailLoadErrorStatus(RuntimeException()))
-        assertEquals("network failed", artistDetailLoadErrorStatus(RuntimeException("network failed")))
-    }
-
-    @Test
     fun popularTracksUpdateLimitsTracksAndReportsEmptyMatches() {
         val matches = listOf(popularMatch("one"), popularMatch("two"), popularMatch("three"))
 
@@ -277,16 +269,10 @@ class MediaDetailFallbacksTest {
         assertEquals(
             ArtistPopularTracksUpdate(
                 tracks = emptyList(),
-                status = "No popular tracks matched songs in your library",
+                status = ArtistPopularTracksStatus.NoMatches,
             ),
             artistPopularTracksUpdate(emptyList(), displayLimit = 2),
         )
-        assertEquals("Loading popular tracks...", loadingPopularTracksStatus())
-        assertEquals(
-            "Popular tracks unavailable: no connected media source.",
-            missingPopularTracksSourceStatus(),
-        )
-        assertEquals("Popular tracks unavailable: unknown error", popularTracksUnavailableStatus(RuntimeException()))
     }
 
     @Test
@@ -295,7 +281,7 @@ class MediaDetailFallbacksTest {
         assertEquals(
             ArtistPopularTracksUpdate(
                 tracks = emptyList(),
-                status = "Popular tracks unavailable: no connected media source.",
+                status = ArtistPopularTracksStatus.NoSource,
             ),
             loadArtistPopularTracksUpdate(
                 sourceId = null,
@@ -306,7 +292,7 @@ class MediaDetailFallbacksTest {
         assertEquals(
             ArtistPopularTracksUpdate(
                 tracks = emptyList(),
-                status = "Popular tracks unavailable: failed",
+                status = ArtistPopularTracksStatus.Failed("failed"),
             ),
             loadArtistPopularTracksUpdate(
                 sourceId = "source",
@@ -330,12 +316,10 @@ class MediaDetailFallbacksTest {
         assertEquals(
             SimilarArtistsUpdate(
                 artists = emptyList(),
-                status = "No similar artists found",
+                status = SimilarArtistsStatus.NoneFound,
             ),
             similarArtistsUpdate(emptyList(), displayLimit = 2),
         )
-        assertEquals("Finding similar artists...", loadingSimilarArtistsStatus())
-        assertEquals("Similar artists unavailable: unknown error", similarArtistsUnavailableStatus(RuntimeException()))
     }
 
     @Test
@@ -343,94 +327,13 @@ class MediaDetailFallbacksTest {
         assertEquals(
             SimilarArtistsUpdate(
                 artists = emptyList(),
-                status = "Similar artists unavailable: failed",
+                status = SimilarArtistsStatus.Failed("failed"),
             ),
             loadSimilarArtistsUpdate(
                 artist = Artist(ArtistId("artist"), "Artist"),
                 loadSimilarArtists = { _, _ -> throw RuntimeException("failed") },
             ),
         )
-    }
-
-    @Test
-    fun albumDetailStatusHelpersMatchSharedCopy() {
-        assertEquals("Loading album...", albumDetailLoadingStatus(null))
-        assertEquals("Loading Album...", albumDetailLoadingStatus("Album"))
-        assertEquals("Could not load album.", albumDetailLoadErrorStatus(RuntimeException()))
-        assertEquals("network failed", albumDetailLoadErrorStatus(RuntimeException("network failed")))
-    }
-
-    @Test
-    fun artistDetailFlowCoordinatorPublishesLoadingLoadedAndAfterLoaded() = runTest {
-        val statuses = mutableListOf<String?>()
-        var appliedDetail: app.naviamp.domain.ArtistDetails? = null
-        var afterLoadedArtist: Artist? = null
-        val detail = app.naviamp.domain.ArtistDetails(
-            artist = Artist(ArtistId("artist"), "Artist"),
-            albums = listOf(album("album")),
-            info = null,
-        )
-
-        ArtistDetailFlowCoordinator(
-            setStatus = { statuses += it },
-            applyDetail = { appliedDetail = it },
-        ).load(
-            request = artistDetailFlowRequest("Artist"),
-            loadDetails = { detail },
-            afterLoaded = { afterLoadedArtist = it.artist },
-        )
-
-        assertEquals(listOf<String?>("Loading Artist...", "Connected"), statuses)
-        assertEquals(detail, appliedDetail)
-        assertEquals(detail.artist, afterLoadedArtist)
-    }
-
-    @Test
-    fun artistDetailFlowCoordinatorPublishesFailureStatus() = runTest {
-        val statuses = mutableListOf<String?>()
-        var appliedDetail: app.naviamp.domain.ArtistDetails? = null
-
-        ArtistDetailFlowCoordinator(
-            setStatus = { statuses += it },
-            applyDetail = { appliedDetail = it },
-        ).load(
-            request = artistDetailFlowRequest("Artist"),
-            loadDetails = { throw RuntimeException("artist failed") },
-        )
-
-        assertEquals(listOf<String?>("Loading Artist...", "artist failed"), statuses)
-        assertNull(appliedDetail)
-    }
-
-    @Test
-    fun albumDetailFlowCoordinatorPublishesLoadingLoadedAndFailure() = runTest {
-        val successStatuses = mutableListOf<String?>()
-        var appliedDetail: AlbumDetails? = null
-        val detail = AlbumDetails(
-            album = album("album"),
-            tracks = listOf(track("one", albumId = "album", albumTitle = "Album", releaseYear = 2020)),
-        )
-
-        AlbumDetailFlowCoordinator(
-            setStatus = { successStatuses += it },
-            applyDetail = { appliedDetail = it },
-        ).load(
-            request = albumDetailFlowRequest("Album"),
-            loadDetails = { detail },
-        )
-
-        val failureStatuses = mutableListOf<String?>()
-        AlbumDetailFlowCoordinator(
-            setStatus = { failureStatuses += it },
-            applyDetail = {},
-        ).load(
-            request = albumDetailFlowRequest("Album"),
-            loadDetails = { throw RuntimeException("album failed") },
-        )
-
-        assertEquals(listOf<String?>("Loading Album...", "Connected"), successStatuses)
-        assertEquals(detail, appliedDetail)
-        assertEquals(listOf<String?>("Loading Album...", "album failed"), failureStatuses)
     }
 
     private fun track(
@@ -455,15 +358,6 @@ class MediaDetailFallbacksTest {
             replayGain = null,
         )
 
-    private fun album(id: String): Album =
-        Album(
-            id = AlbumId(id),
-            title = "Album",
-            artistName = "Artist",
-            coverArtId = null,
-            recentlyAddedAtIso8601 = null,
-        )
-
     private fun popularMatch(id: String): ArtistPopularTrackMatch =
         ArtistPopularTrackMatch(
             candidate = ArtistPopularTrackCandidate(
@@ -484,27 +378,6 @@ class MediaDetailFallbacksTest {
                 name = "Artist $id",
             ),
             matchedArtist = Artist(ArtistId(id), "Artist $id"),
-        )
-
-    private fun artistDetailFlowRequest(fallbackName: String?): ArtistDetailFlowRequest =
-        ArtistDetailFlowRequest(
-            libraryIndexRepository = FakeLibraryIndexRepository(),
-            providerResponseService = fakeProviderResponseService(),
-            provider = FakeFlowProvider(),
-            artistId = ArtistId("artist"),
-            fallbackName = fallbackName,
-            sourceId = "source",
-        )
-
-    private fun albumDetailFlowRequest(fallbackTitle: String?): AlbumDetailFlowRequest =
-        AlbumDetailFlowRequest(
-            libraryIndexRepository = FakeLibraryIndexRepository(),
-            providerResponseService = fakeProviderResponseService(),
-            provider = FakeFlowProvider(),
-            albumId = AlbumId("album"),
-            fallbackTitle = fallbackTitle,
-            fallbackArtistName = "Artist",
-            sourceId = "source",
         )
 
     private fun fakeProviderResponseService(): ProviderResponseService =

@@ -29,7 +29,7 @@ import app.naviamp.domain.home.HomeContent
 import app.naviamp.domain.home.homeStations
 import app.naviamp.domain.media.RelatedTracksSource
 import app.naviamp.domain.media.AlbumReleaseSection
-import app.naviamp.domain.navibeat.statusLabel
+import app.naviamp.domain.navibeat.status
 import app.naviamp.domain.media.groupedByReleaseSection
 import app.naviamp.domain.lyrics.LyricsTiming
 import app.naviamp.domain.lyrics.timing
@@ -50,10 +50,9 @@ import app.naviamp.domain.playback.PlaybackState
 import app.naviamp.domain.playback.PlaybackStreamMetadata
 import app.naviamp.domain.playback.PlaybackVisualizerFrame
 import app.naviamp.domain.playback.SleepTimerRequest
-import app.naviamp.domain.playback.label
 import app.naviamp.domain.playback.playbackReplayGainAdjustment
 import app.naviamp.domain.playback.SleepTimerState
-import app.naviamp.domain.playback.sleepTimerRemainingMillis
+import app.naviamp.domain.playback.sleepTimerDisplay
 import app.naviamp.domain.provider.isDiscoveryPreview
 import app.naviamp.domain.provider.MediaSearchResults
 import app.naviamp.domain.popular.SimilarArtistMatch
@@ -71,7 +70,7 @@ fun Artist.toSharedMediaItemUi(
         id = id.value,
         title = name,
         subtitle = "",
-        subtitleResource = Res.string.tv_artist,
+        subtitleLabel = naviampLabel(Res.string.tv_artist),
         coverArtUrl = coverArtUrl?.invoke(id.value),
         favoriteActive = favoritedAtIso8601 != null,
         canFavorite = canFavorite,
@@ -132,6 +131,7 @@ fun Playlist.toSharedMediaItemUi(
         id = id,
         title = name,
         subtitle = "",
+        subtitleLabel = naviampPluralLabel(Res.plurals.tv_track_count, trackCount),
         meta = durationSeconds?.durationLabel().orEmpty(),
         trackCount = trackCount,
         coverArtUrl = coverArtUrl(coverArtId),
@@ -147,7 +147,7 @@ fun InternetRadioStation.toSharedMediaItemUi(): SharedMediaItemUi =
         id = id,
         title = name,
         subtitle = homePageUrl.orEmpty(),
-        subtitleResource = if (homePageUrl == null) Res.string.tv_library_internet_radio else null,
+        subtitleLabel = naviampLabel(Res.string.tv_library_internet_radio).takeIf { homePageUrl == null },
         coverArtUrl = radioStationArtworkUrl(this),
     )
 
@@ -288,13 +288,14 @@ fun HomeContent.toSharedHomeUi(
             id = it.id,
             title = it.label,
             subtitle = it.sessionSubtitle(),
+            subtitleLabel = it.sessionSubtitleLabel(),
             coverArtUrl = coverArtUrls.firstOrNull(),
             coverArtUrls = coverArtUrls,
         )
     }
     val recentTrackRows = recentlyPlayedTracks.map { it.toSharedTrackRowUi(coverArtUrl) }
     val stationsUi = homeStations(this).map {
-        SharedHomeStationUi(id = it.id, title = it.title, subtitle = it.subtitle)
+        it.toSharedHomeStationUi()
     }
     val serverRadioSections = mutableListOf<SharedHomeCollectionSectionUi>()
     val sections = buildList {
@@ -339,7 +340,8 @@ fun HomeContent.toSharedHomeUi(
                 ),
                 mediaKind = SharedMediaItemKind.Playlist,
                 title = mix.playlist.name,
-                subtitle = mix.statusLabel(date),
+                subtitle = "",
+                subtitleLabel = mix.status(date).label(),
                 artwork = SharedHomeCollectionArtwork.NavibeatGenerated,
                 artworkKey = mix.metadata.kind,
                 action = SharedHomeCollectionItemAction.PlayPlaylist,
@@ -407,6 +409,8 @@ fun HomeContent.toSharedHomeUi(
         addSection(HomeSectionIds.Stations, "STATIONS", stationsUi.map { station ->
             SharedHomeCollectionItemUi(
                 mediaItem = SharedMediaItemUi(station.id, station.title, station.subtitle),
+                titleLabel = station.titleLabel,
+                subtitleLabel = station.subtitleLabel,
                 mediaKind = SharedMediaItemKind.RadioStation,
                 artwork = SharedHomeCollectionArtwork.StationGenerated,
                 artworkKey = station.id,
@@ -439,7 +443,7 @@ fun HomeContent.toSharedHomeUi(
                 ),
                 kind = mix.metadata.kind,
                 description = mix.metadata.description,
-                statusLabel = mix.statusLabel(date),
+                statusLabel = mix.status(date).label(),
             )
         },
         sonicDiscoveryRows = sonicDiscoveryRows.rows.map { row ->
@@ -527,13 +531,13 @@ fun sharedMixBuilders(
     showSonicMixBuilder: Boolean = false,
 ): List<SharedMixBuilderUi> =
     listOfNotNull(
-        SharedMixBuilderUi("artist", "Artist Mix", "Build a station from selected artists"),
-        SharedMixBuilderUi("album", "Album Mix", "Build a station from selected albums"),
-        SharedMixBuilderUi("genre", "Genre Mix", "Start a station from a genre"),
-        SharedMixBuilderUi("sonic-path", "Sonic Path", "Find a path between two tracks").takeIf {
+        SharedMixBuilderUi("artist", "Artist Mix", "Build a station from selected artists", Res.string.mix_artist_builder_title, Res.string.mix_artist_builder_description),
+        SharedMixBuilderUi("album", "Album Mix", "Build a station from selected albums", Res.string.mix_album_builder_title, Res.string.mix_album_builder_description),
+        SharedMixBuilderUi("genre", "Genre Mix", "Start a station from a genre", Res.string.mix_genre_builder_title, Res.string.mix_genre_builder_description),
+        SharedMixBuilderUi("sonic-path", "Sonic Path", "Find a path between two tracks", Res.string.sonic_path_title, Res.string.sonic_path_builder_description).takeIf {
             showSonicPathBuilder
         },
-        SharedMixBuilderUi("sonic-mix", "Sonic Mix", "Blend multiple seed tracks").takeIf {
+        SharedMixBuilderUi("sonic-mix", "Sonic Mix", "Blend multiple seed tracks", Res.string.nav_sonic_mix, Res.string.sonic_mix_builder_description).takeIf {
             showSonicMixBuilder
         },
     )
@@ -600,14 +604,14 @@ fun Track.toNowPlayingItemUi(
     id: String,
     coverArtUrl: String?,
     meta: String = durationSeconds?.durationLabel().orEmpty(),
-    similarityPercent: Int? = null,
+    matchPercent: Int? = null,
 ): NaviampNowPlayingItemUi =
     NaviampNowPlayingItemUi(
         id = id,
         title = title,
         subtitle = artistName,
         meta = meta,
-        similarityPercent = similarityPercent,
+        matchPercent = matchPercent,
         coverArtUrl = coverArtUrl,
         favoriteActive = favoritedAtIso8601 != null,
         hasAlbum = albumId != null,
@@ -619,14 +623,14 @@ fun List<Track>.toNowPlayingItemUis(
     coverArtUrl: (Track) -> String?,
     id: (index: Int, track: Track) -> String = { _, track -> track.id.value },
     meta: (Track) -> String = { track -> track.durationSeconds?.durationLabel().orEmpty() },
-    similarityPercent: (Track) -> Int? = { null },
+    matchPercent: (Track) -> Int? = { null },
 ): List<NaviampNowPlayingItemUi> =
     mapIndexed { index, track ->
         track.toNowPlayingItemUi(
             id = id(index, track),
             coverArtUrl = coverArtUrl(track),
             meta = meta(track),
-            similarityPercent = similarityPercent(track),
+            matchPercent = matchPercent(track),
         )
     }
 
@@ -746,7 +750,7 @@ private fun nowPlayingSectionsUi(
             coverArtUrl = coverArtUrl,
             id = relatedItemId,
             meta = { "" },
-            similarityPercent = { track -> relatedTrackSimilarityPercent(track, relatedTracksSource, relatedSimilarityByTrackId) },
+            matchPercent = { track -> relatedTrackSimilarityPercent(track, relatedTracksSource, relatedSimilarityByTrackId) },
         ),
         relatedLabels = nowPlayingRelatedUiLabels(relatedTracksSource),
         hasPrevious = currentIndex > 0 || (repeatMode == RepeatMode.Queue && tracks.size > 1),
@@ -1063,11 +1067,11 @@ private fun resolveNowPlayingTargetTrack(
     }
 
 data class NowPlayingRelatedUiLabels(
-    val tabLabel: StringResource,
-    val emptyLabel: StringResource,
+    val tabLabel: NaviampLabel,
+    val emptyLabel: NaviampLabel,
 )
 
-fun remoteQueueRelatedEmptyLabel(): StringResource = Res.string.ui_remote_queue_related
+fun remoteQueueRelatedEmptyLabel(): NaviampLabel = naviampLabel(Res.string.ui_remote_queue_related)
 
 fun nowPlayingRelatedUiLabels(sonicSimilarityEnabled: Boolean): NowPlayingRelatedUiLabels =
     nowPlayingRelatedUiLabels(relatedTracksSourceForPreference(sonicSimilarityEnabled))
@@ -1075,15 +1079,15 @@ fun nowPlayingRelatedUiLabels(sonicSimilarityEnabled: Boolean): NowPlayingRelate
 fun nowPlayingRelatedUiLabels(source: RelatedTracksSource): NowPlayingRelatedUiLabels =
     when (source) {
         RelatedTracksSource.SonicSimilarity -> NowPlayingRelatedUiLabels(
-            tabLabel = Res.string.ui_sonic,
-            emptyLabel = Res.string.ui_sonic_matches_not_loaded,
+            tabLabel = naviampLabel(Res.string.ui_sonic),
+            emptyLabel = naviampLabel(Res.string.ui_sonic_matches_not_loaded),
         )
         RelatedTracksSource.None,
         RelatedTracksSource.LocalLibrary,
         RelatedTracksSource.ProviderRadio,
         -> NowPlayingRelatedUiLabels(
-            tabLabel = Res.string.ui_related,
-            emptyLabel = Res.string.ui_related_tracks_not_loaded,
+            tabLabel = naviampLabel(Res.string.ui_related),
+            emptyLabel = naviampLabel(Res.string.ui_related_tracks_not_loaded),
         )
     }
 
@@ -1307,7 +1311,7 @@ private fun List<Pair<String, String>>.replayGainFromTagRows() =
     replayGainFromAudioTags(map { (key, value) -> AudioTag(key, value) })
 
 data class NowPlayingTrackUiConfig(
-    val stateLabel: String,
+    val playbackState: PlaybackState? = null,
     val coverArtUrl: String?,
     val albumCoverArtUrl: String? = null,
     val albumReleaseYear: Int? = null,
@@ -1339,7 +1343,7 @@ data class NowPlayingTrackUiConfig(
     val canRate: Boolean = false,
     val lyricsAvailable: Boolean = false,
     val lyricsVisible: Boolean = false,
-    val lyricsStatus: String? = null,
+    val lyricsStatus: NaviampLabel? = null,
     val lyrics: Lyrics? = null,
     val lyricsAvailableTiming: LyricsTiming? = null,
     val menuEnabled: Boolean = false,
@@ -1349,18 +1353,18 @@ data class NowPlayingTrackUiConfig(
     val replayGainMode: ReplayGainMode = ReplayGainMode.Off,
     val playlistChoices: List<NaviampPlaylistChoiceUi> = emptyList(),
     val useInlinePlaylistPicker: Boolean = true,
-    val playlistActionStatus: String? = null,
+    val playlistActionStatus: NaviampLabel? = null,
     val backTo: List<NaviampNowPlayingItemUi> = emptyList(),
     val upNext: List<NaviampNowPlayingItemUi> = emptyList(),
     val related: List<NaviampNowPlayingItemUi> = emptyList(),
-    val relatedTabLabel: StringResource = Res.string.ui_related,
-    val relatedEmptyLabel: StringResource = Res.string.ui_related_tracks_not_loaded,
+    val relatedTabLabel: NaviampLabel = naviampLabel(Res.string.ui_related),
+    val relatedEmptyLabel: NaviampLabel = naviampLabel(Res.string.ui_related_tracks_not_loaded),
 )
 
 data class NowPlayingRadioUiConfig(
     val streamTitle: String? = null,
     val coverArtUrl: String?,
-    val stateLabel: String,
+    val playbackState: PlaybackState? = null,
     val volumePercent: Int = 100,
     val isPlaying: Boolean = false,
     val isPaused: Boolean = false,
@@ -1372,7 +1376,7 @@ data class NowPlayingRadioUiConfig(
 )
 
 data class MiniNowPlayingUiConfig(
-    val stateLabel: String,
+    val playbackState: PlaybackState? = null,
     val coverArtUrl: String?,
     val albumCoverArtUrl: String? = null,
     val isPlaying: Boolean = false,
@@ -1394,7 +1398,7 @@ fun Track.toNowPlayingUi(config: NowPlayingTrackUiConfig): NowPlayingUi {
         title = title,
         subtitle = artistName,
         artistCredits = toSharedArtistCreditUis(),
-        stateLabel = config.stateLabel,
+        playbackState = config.playbackState,
         coverArtUrl = config.albumCoverArtUrl ?: config.coverArtUrl,
         trackCoverArtUrl = config.coverArtUrl,
         albumCoverArtUrl = config.albumCoverArtUrl,
@@ -1486,7 +1490,6 @@ fun NowPlayingUi.withDisplaySettings(
 }
 
 fun Track.toTrackNowPlayingUi(
-    stateLabel: String,
     coverArtUrl: String?,
     albumCoverArtUrl: String? = null,
     albumReleaseYear: Int? = null,
@@ -1507,7 +1510,7 @@ fun Track.toTrackNowPlayingUi(
     visualizerVisible: Boolean = false,
     durationSeconds: Double? = playbackProgress.durationSeconds,
     lyricsVisible: Boolean = false,
-    lyricsStatus: String? = null,
+    lyricsStatus: NaviampLabel? = null,
     lyrics: Lyrics? = null,
     lyricsAvailableTiming: LyricsTiming? = null,
     streamQuality: StreamQuality? = null,
@@ -1516,7 +1519,7 @@ fun Track.toTrackNowPlayingUi(
     replayGainMode: ReplayGainMode = ReplayGainMode.Off,
     playlistChoices: List<NaviampPlaylistChoiceUi> = emptyList(),
     useInlinePlaylistPicker: Boolean = true,
-    playlistActionStatus: String? = null,
+    playlistActionStatus: NaviampLabel? = null,
     backTo: List<NaviampNowPlayingItemUi> = emptyList(),
     upNext: List<NaviampNowPlayingItemUi> = emptyList(),
     related: List<NaviampNowPlayingItemUi> = emptyList(),
@@ -1524,7 +1527,7 @@ fun Track.toTrackNowPlayingUi(
 ): NowPlayingUi =
     toNowPlayingUi(
         NowPlayingTrackUiConfig(
-            stateLabel = stateLabel,
+            playbackState = playbackState,
             coverArtUrl = coverArtUrl,
             albumCoverArtUrl = albumCoverArtUrl,
             albumReleaseYear = albumReleaseYear,
@@ -1580,8 +1583,8 @@ fun InternetRadioStation.toNowPlayingUi(config: NowPlayingRadioUiConfig): NowPla
         id = id,
         title = streamTitle ?: name,
         subtitle = if (streamTitle == null) "" else name,
-        subtitleResource = if (streamTitle == null) Res.string.tv_library_internet_radio else null,
-        stateLabel = config.stateLabel,
+        subtitleLabel = naviampLabel(Res.string.tv_library_internet_radio).takeIf { streamTitle == null },
+        playbackState = config.playbackState,
         coverArtUrl = config.coverArtUrl,
         isLive = true,
         audioInfo = config.audioInfo,
@@ -1619,7 +1622,7 @@ fun InternetRadioStation.toRadioNowPlayingUi(
             audioInfo = streamMetadata.internetRadioAudioInfo().nowPlayingLabel(),
             streamMetadata = streamMetadata,
             coverArtUrl = radioArtworkUrl(this, streamMetadata.properties, trackArtworkUrl),
-            stateLabel = playbackState.label(),
+            playbackState = playbackState,
             volumePercent = volumePercent,
             isPlaying = playbackState == PlaybackState.Playing,
             isPaused = playbackState == PlaybackState.Paused,
@@ -1634,17 +1637,16 @@ fun InternetRadioStation.toRadioNowPlayingUi(
 
 fun SleepTimerState?.toNaviampSleepTimerUi(nowEpochMillis: Long): NaviampSleepTimerUi =
     this?.let { timer ->
-        NaviampSleepTimerUi(active = true, target = timer.target, remainingMillis = sleepTimerRemainingMillis(timer, nowEpochMillis))
+        NaviampSleepTimerUi(active = true, label = sleepTimerDisplay(timer, nowEpochMillis).label())
     } ?: NaviampSleepTimerUi()
 
 fun Track?.toMiniNowPlayingUi(config: MiniNowPlayingUiConfig): NowPlayingUi =
     NowPlayingUi(
         id = this?.id?.value.orEmpty(),
         title = this?.title.orEmpty(),
-        titleResource = if (this == null) Res.string.mini_player_empty_subtitle else null,
         subtitle = this?.artistName.orEmpty(),
-        subtitleResource = if (this == null) Res.string.mini_player_empty_title else null,
-        stateLabel = config.stateLabel,
+        queueEmpty = this == null,
+        playbackState = config.playbackState,
         coverArtUrl = config.albumCoverArtUrl ?: config.coverArtUrl,
         trackCoverArtUrl = config.coverArtUrl,
         albumCoverArtUrl = config.albumCoverArtUrl,
@@ -1676,22 +1678,19 @@ fun Playlist.toSharedPlaylistDetailUi(
 fun DownloadJob.toDownloadJobUi(): NaviampDownloadJobUi {
     val activeItem = items.firstOrNull { it.status == DownloadJobItemStatus.Downloading }
     val failedItem = items.firstOrNull { it.status == DownloadJobItemStatus.Failed }
-    val statusLabel = when (status) {
-        DownloadJobStatus.Queued -> "Queued"
-        DownloadJobStatus.Running -> "$completedCount of $totalCount"
-        DownloadJobStatus.Completed -> "Completed - $totalCount tracks"
-        DownloadJobStatus.Failed -> "Failed - $completedCount of $totalCount saved"
-        DownloadJobStatus.Cancelled -> "Cancelled - $completedCount of $totalCount saved"
-    }
     return NaviampDownloadJobUi(
         id = id,
         label = label,
-        statusLabel = statusLabel,
+        keptCollectionKind = keptCollectionKind,
+        status = status,
+        completedCount = completedCount,
+        totalCount = totalCount,
         progress = progress,
         canCancel = canCancel,
         canRetry = canRetry,
-        activeItemLabel = activeItem?.let { "Downloading ${it.track.title}" },
-        failedItemLabel = failedItem?.let { "${it.track.title}: ${it.failureMessage ?: "Download failed"}" },
+        activeTrackTitle = activeItem?.track?.title,
+        failedTrackTitle = failedItem?.track?.title,
+        failureMessage = failedItem?.failureMessage,
     )
 }
 
@@ -1727,7 +1726,7 @@ fun AlbumDetails.toSharedAlbumDetailUi(
                 id = artistId.value,
                 title = credit.name,
                 subtitle = "",
-        subtitleResource = Res.string.tv_artist,
+                subtitleLabel = naviampLabel(Res.string.tv_artist),
             )
         } ?: nameOnlyArtistCredit(credit.name).toSharedMediaItemUi()
     }
@@ -1768,9 +1767,9 @@ fun ArtistDetails.toSharedArtistDetailUi(
     popularTracks: List<Track> = emptyList(),
     showArtistTopTracks: Boolean = true,
     artistTopTracksLimit: Int = app.naviamp.domain.settings.DefaultArtistTopTracksLimit,
-    popularTracksStatus: String? = null,
+    popularTracksStatus: NaviampLabel? = null,
     similarArtists: List<SimilarArtistMatch> = emptyList(),
-    similarArtistsStatus: String? = null,
+    similarArtistsStatus: NaviampLabel? = null,
     similarArtistsExpanded: Boolean = false,
     canFavoriteArtist: Boolean = false,
     canFavoriteAlbums: Boolean = false,
@@ -1835,7 +1834,7 @@ fun InternetRadioStation.toNowPlayingStationUi(): NaviampNowPlayingItemUi =
         id = id,
         title = name,
         subtitle = homePageUrl.orEmpty(),
-        subtitleResource = if (homePageUrl == null) Res.string.tv_library_internet_radio else null,
+        subtitleLabel = naviampLabel(Res.string.tv_library_internet_radio).takeIf { homePageUrl == null },
         coverArtUrl = radioStationArtworkUrl(this),
         mediaKind = SharedMediaItemKind.RadioStation,
     )
@@ -2035,4 +2034,33 @@ private fun streamQualityDetailRow(quality: StreamQuality): NaviampDetailRowUi =
         Res.string.settings_playback_quality_title, "", valueResource = Res.string.ui_transcode_quality,
         valueArguments = listOf(quality.codec.name.uppercase(), quality.bitrateKbps),
     )
+}
+
+/** A Home station's title in the selected language. */
+fun app.naviamp.domain.home.HomeStationKind.titleLabel(): NaviampLabel = when (this) {
+    app.naviamp.domain.home.HomeStationKind.SomethingNew -> naviampLabel(Res.string.something_new_title)
+    app.naviamp.domain.home.HomeStationKind.Library -> naviampLabel(Res.string.home_station_library)
+    app.naviamp.domain.home.HomeStationKind.RandomAlbum -> naviampLabel(Res.string.home_station_random_album)
+    is app.naviamp.domain.home.HomeStationKind.Genre -> naviampLabel(Res.string.home_station_genre, name)
+    is app.naviamp.domain.home.HomeStationKind.Decade -> naviampLabel(Res.string.home_station_decade, label)
+}
+
+/** A Home station's subtitle in the selected language. */
+fun app.naviamp.domain.home.HomeStationKind.subtitleLabel(): NaviampLabel = when (this) {
+    app.naviamp.domain.home.HomeStationKind.SomethingNew -> naviampLabel(Res.string.something_new_subtitle)
+    app.naviamp.domain.home.HomeStationKind.Library -> naviampLabel(Res.string.home_station_library_subtitle)
+    app.naviamp.domain.home.HomeStationKind.RandomAlbum -> naviampLabel(Res.string.home_station_random_album_subtitle)
+    is app.naviamp.domain.home.HomeStationKind.Genre -> naviampLabel(Res.string.home_station_genre_subtitle, name)
+    is app.naviamp.domain.home.HomeStationKind.Decade -> naviampLabel(Res.string.home_station_decade_subtitle, label)
+}
+
+private fun app.naviamp.domain.home.HomeStation.toSharedHomeStationUi(): SharedHomeStationUi {
+    val (fallbackTitle, fallbackSubtitle) = when (val station = kind) {
+        app.naviamp.domain.home.HomeStationKind.SomethingNew -> "Play something new" to "A track you have never played"
+        app.naviamp.domain.home.HomeStationKind.Library -> "Library Radio" to "Random tracks from your full library"
+        app.naviamp.domain.home.HomeStationKind.RandomAlbum -> "Random Album Radio" to "Start from a random album"
+        is app.naviamp.domain.home.HomeStationKind.Genre -> "${station.name} Radio" to "A random ${station.name} station"
+        is app.naviamp.domain.home.HomeStationKind.Decade -> "${station.label} Radio" to "Random songs from ${station.label}"
+    }
+    return SharedHomeStationUi(id, fallbackTitle, fallbackSubtitle, titleLabel = kind.titleLabel(), subtitleLabel = kind.subtitleLabel())
 }

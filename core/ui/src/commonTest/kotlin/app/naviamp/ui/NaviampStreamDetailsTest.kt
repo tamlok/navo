@@ -17,9 +17,9 @@ class NaviampStreamDetailsTest {
         assertEquals(listOf(NaviampStreamDetailLabel.Station), ui.streamDetailSections.map { it.label })
         assertEquals(listOf(station.name, station.streamUrl), ui.streamDetailSections.values())
         val action = nowPlayingTrackMenuActions(false, true, ui.streamDetailSections.isNotEmpty(), false, false,
-            false, NaviampSleepTimerUi(), detailsLabel = Res.string.stream_details).single { it.action == NaviampAction.TrackDetails }
+            false, null, detailsLabel = "Provider stream details").single { it.action == NaviampAction.TrackDetails }
         assertTrue(action.enabled)
-        assertEquals(Res.string.stream_details, action.labelResource)
+        assertEquals(NaviampLabel.Resolved("Provider stream details"), action.label)
     }
 
     @Test fun richMetadataExposesGroupedFieldsAndCustomTags() {

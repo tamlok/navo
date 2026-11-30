@@ -123,7 +123,7 @@ class NaviampCompactLyricsUiTest {
         assertEquals(1, refreshes)
         runOnIdle { playing = playing.copy(lyricsLoading = true) }
         onNodeWithTag("compact-lyrics-refresh").assertIsNotEnabled()
-        runOnIdle { playing = playing.copy(lyricsLoading = false, lyricsStatus = "Failed source") }
+        runOnIdle { playing = playing.copy(lyricsLoading = false, lyricsStatus = NaviampLabel.Resolved("Failed source")) }
         onNodeWithTag("compact-lyrics-refresh").assertIsEnabled().performClick()
         assertEquals(2, refreshes)
         runOnIdle { playing = playing.copy(canRefreshLyrics = false) }
@@ -151,9 +151,9 @@ class NaviampCompactLyricsUiTest {
             onNodeWithText("Previous lyric").assertIsDisplayed()
             runOnIdle { playing = playing.copy(id = "next", lyricsLines = emptyList(), lyricsStatus = null) }
             assertBlank()
-            runOnIdle { playing = playing.copy(lyricsLoading = true, lyricsStatus = "Previous lookup failed") }
+            runOnIdle { playing = playing.copy(lyricsLoading = true, lyricsStatus = NaviampLabel.Resolved("Previous lookup failed")) }
             assertBlank()
-            runOnIdle { playing = playing.copy(lyricsStatus = "Grabbing lyrics...") }
+            runOnIdle { playing = playing.copy(lyricsStatus = NaviampLabel.Resolved("Grabbing lyrics...")) }
             assertBlank()
             runOnIdle {
                 playing = playing.copy(lyricsLoading = false, lyricsStatus = null,
@@ -164,7 +164,7 @@ class NaviampCompactLyricsUiTest {
             assertBlank()
             runOnIdle { playing = playing.copy(lyricsLoading = true) }
             assertBlank()
-            runOnIdle { playing = playing.copy(lyricsLoading = false, lyricsStatus = "Lookup completed without a match") }
+            runOnIdle { playing = playing.copy(lyricsLoading = false, lyricsStatus = NaviampLabel.Resolved("Lookup completed without a match")) }
             onNodeWithText("Lookup completed without a match").assertIsDisplayed()
             if (!television) {
                 runOnIdle { playing = playing.copy(lyricsAvailable = false, lyricsStatus = null) }

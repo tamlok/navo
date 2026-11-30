@@ -13,6 +13,7 @@ APP_NAME = (ROOT / "APPLICATION_NAME").read_text(encoding="utf-8").strip()
 RELEASE_REPOSITORY = (ROOT / "RELEASE_REPOSITORY").read_text(encoding="utf-8").strip()
 PROJECT_URL = f"https://github.com/{RELEASE_REPOSITORY}"
 PACKAGING = ROOT / "packaging/flatpak"
+UTF8_LOCALE = "naviamp-utf8-locale.sh"
 
 
 def release_source(release):
@@ -48,6 +49,7 @@ def prepare(release, output):
     for name in ("naviamp", f"{APP_ID}.desktop", "libsecret-COPYING", "THIRD-PARTY.txt"):
         shutil.copyfile(PACKAGING / name, output / name)
     shutil.copyfile(ROOT / "LICENSE", output / "LICENSE")
+    shutil.copyfile(ROOT / "packaging/linux" / UTF8_LOCALE, output / UTF8_LOCALE)
     shutil.copyfile(ROOT / "platforms/desktop/src/desktopMain/resources/icons/navo.png",
                     output / f"{APP_ID}.png")
     metadata = ET.parse(PACKAGING / f"{APP_ID}.metainfo.xml")
@@ -81,6 +83,7 @@ def prepare(release, output):
                  f"cp -a {APP_NAME}/. /app/lib/naviamp/",
                  f"chmod +x /app/lib/naviamp/bin/{APP_NAME} /app/lib/naviamp/lib/runtime/lib/jspawnhelper",
                  "install -Dm755 naviamp /app/bin/naviamp",
+                 f"install -Dm644 {UTF8_LOCALE} /app/share/naviamp/{UTF8_LOCALE}",
                  f"install -Dm644 {APP_ID}.desktop /app/share/applications/{APP_ID}.desktop",
                  f"install -Dm644 {APP_ID}.png /app/share/icons/hicolor/512x512/apps/{APP_ID}.png",
                  f"install -Dm644 {APP_ID}.metainfo.xml /app/share/metainfo/{APP_ID}.metainfo.xml",
@@ -90,7 +93,7 @@ def prepare(release, output):
                  f"install -Dm644 source.json /app/share/licenses/{APP_ID}/source.json"],
              "sources": [{"type": "archive", "url": url, "sha256": digest, "strip-components": 0}]
                         + [{"type": "file", "path": name} for name in
-                           ("naviamp", f"{APP_ID}.desktop", f"{APP_ID}.metainfo.xml",
+                           ("naviamp", UTF8_LOCALE, f"{APP_ID}.desktop", f"{APP_ID}.metainfo.xml",
                             f"{APP_ID}.png", "LICENSE", "libsecret-COPYING", "THIRD-PARTY.txt", "source.json")]}
         ]}
     (output / f"{APP_ID}.json").write_text(json.dumps(manifest, indent=2) + "\n")

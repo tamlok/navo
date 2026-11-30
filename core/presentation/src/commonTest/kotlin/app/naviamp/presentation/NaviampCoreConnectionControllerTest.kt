@@ -207,7 +207,7 @@ class NaviampCoreConnectionControllerTest {
         assertTrue(connection.connected)
         assertTrue(connection.editingConnection)
         assertTrue(connection.statusIsError)
-        assertEquals("connection_aurral_companion_save_failed", connection.status)
+        assertEquals(app.naviamp.domain.source.NaviampConnectionStatus.Key("connection_aurral_companion_save_failed"), connection.status)
     }
 
     @Test fun companionOnlyEditPreservesTheConnectedPrimaryAndDoesNotRestoreItsQueue() = kotlinx.coroutines.test.runTest {
@@ -252,7 +252,7 @@ class NaviampCoreConnectionControllerTest {
         assertTrue(connection.connected)
         assertTrue(connection.editingConnection)
         assertTrue(connection.statusIsError)
-        assertEquals("connection_aurral_companion_sign_in_failed", connection.status)
+        assertEquals(app.naviamp.domain.source.NaviampConnectionStatus.Key("connection_aurral_companion_sign_in_failed"), connection.status)
     }
 
     @Test fun companionVerificationFailuresMapToSpecificFormErrors() = kotlinx.coroutines.test.runTest {
@@ -271,7 +271,7 @@ class NaviampCoreConnectionControllerTest {
             fixture.controller.dispatch(NaviampCoreCommand.Connection.ChangeForm(form.copy(
                 aurralCompanion = app.naviamp.domain.source.AurralCompanion(true, "https://aurral.example", "secondary", "secret"))))
             fixture.controller.execute(NaviampCoreCommand.Connection.Connect)
-            assertEquals(key, fixture.store.state.value.shell.connectionSettings.connection.status, "$status")
+            assertEquals(key?.let(app.naviamp.domain.source.NaviampConnectionStatus::Key), fixture.store.state.value.shell.connectionSettings.connection.status, "$status")
             assertTrue(fixture.port.savedCompanions.isEmpty())
         }
     }
@@ -293,7 +293,7 @@ class NaviampCoreConnectionControllerTest {
         val connection = fixture.store.state.value.shell.connectionSettings.connection
         assertTrue(connection.connected)
         assertTrue(connection.editingConnection)
-        assertEquals("connection_aurral_companion_sign_in_failed", connection.status)
+        assertEquals(app.naviamp.domain.source.NaviampConnectionStatus.Key("connection_aurral_companion_sign_in_failed"), connection.status)
     }
 
     @Test fun disabledOrUnchangedCompanionIsNotReverified() = kotlinx.coroutines.test.runTest {
@@ -355,7 +355,7 @@ class NaviampCoreConnectionControllerTest {
         assertTrue(settings.connection.connected)
         assertTrue(settings.connection.editingConnection)
         assertTrue(settings.connection.statusIsError)
-        assertEquals("Wrong username or password.", settings.connection.status)
+        assertEquals(app.naviamp.domain.source.NaviampConnectionStatus.Failed(app.naviamp.domain.source.ConnectionFailure.ProviderMessage("Wrong username or password.")), settings.connection.status)
     }
 
     @Test fun editingTheCurrentConnectionToAnotherServerStillStartsFresh() = kotlinx.coroutines.test.runTest {
@@ -448,7 +448,7 @@ class NaviampCoreConnectionControllerTest {
             assertTrue(connection.connected, "renamed=$renamed")
             assertTrue(connection.editingConnection)
             assertTrue(connection.statusIsError)
-            assertEquals("connection_aurral_companion_invalid", connection.status)
+            assertEquals(app.naviamp.domain.source.NaviampConnectionStatus.Key("connection_aurral_companion_invalid"), connection.status)
             assertTrue(fixture.port.connectRequests.isEmpty())
             assertTrue(fixture.port.verifiedCompanions.isEmpty())
             assertEquals(0, sourceChanges)
@@ -496,7 +496,7 @@ class NaviampCoreConnectionControllerTest {
         fixture.port.connectFailure = IllegalStateException()
         fixture.controller.dispatch(NaviampCoreCommand.Connection.ChangeForm(form.copy(password = "other")))
         fixture.controller.execute(NaviampCoreCommand.Connection.Connect)
-        assertEquals(ConnectionSaveFailedStatus, fixture.store.state.value.shell.connectionSettings.connection.status)
+        assertEquals(app.naviamp.domain.source.NaviampConnectionStatus.Key(ConnectionSaveFailedStatus), fixture.store.state.value.shell.connectionSettings.connection.status)
     }
 
     @Test fun everyFailedSubmissionCountsAsANewErrorOccurrence() = kotlinx.coroutines.test.runTest {
@@ -710,7 +710,7 @@ class NaviampCoreConnectionControllerTest {
         fixture.controller.execute(NaviampCoreCommand.Connection.ChooseCertificate(NaviampConnectionCertificateKind.ClientIdentity))
         val after = fixture.store.state.value.shell.connectionSettings.connection
         assertEquals(before, after.form)
-        assertEquals("connection_certificate_import_failed", after.status)
+        assertEquals(app.naviamp.domain.source.NaviampConnectionStatus.Key("connection_certificate_import_failed"), after.status)
         assertTrue(after.statusIsError)
     }
     @Test fun accountHandoffKeepsBothSavedAccountsAndUsesStoredCredentials() = kotlinx.coroutines.test.runTest {
@@ -935,7 +935,7 @@ class NaviampCoreConnectionControllerTest {
         val state = fixture.store.state.value.shell.connectionSettings
         assertTrue(state.connection.connected)
         assertFalse(state.connection.isConnecting)
-        assertEquals("Connected to Home Music", state.connection.status)
+        assertEquals(app.naviamp.domain.source.NaviampConnectionStatus.Connected("Home Music"), state.connection.status)
         assertEquals("source-1", state.currentSourceId)
         assertTrue(state.connection.savedConnections.single().current)
         assertEquals(1, connectedNotifications)
@@ -1055,7 +1055,7 @@ class NaviampCoreConnectionControllerTest {
         val settings = fixture.store.state.value.shell.connectionSettings
         assertEquals("source-2", settings.currentSourceId)
         assertEquals(listOf(false, true), settings.connection.savedConnections.map { it.current })
-        assertEquals("Connected to Studio Music", settings.connection.status)
+        assertEquals(app.naviamp.domain.source.NaviampConnectionStatus.Connected("Studio Music"), settings.connection.status)
     }
 
     @Test
@@ -1093,7 +1093,7 @@ class NaviampCoreConnectionControllerTest {
         val connection = fixture.store.state.value.shell.connectionSettings.connection
         assertTrue(connection.connected)
         assertFalse(connection.statusIsError)
-        assertEquals("Offline. Downloaded music remains available.", connection.status)
+        assertEquals(app.naviamp.domain.source.NaviampConnectionStatus.Offline, connection.status)
         assertEquals("source-1", fixture.store.state.value.shell.connectionSettings.currentSourceId)
         assertEquals("source-1", offlineSourceId)
     }
@@ -1254,7 +1254,7 @@ class NaviampCoreConnectionControllerTest {
             val connection = fixture.store.state.value.shell.connectionSettings.connection
             assertTrue(connection.offline, "Downloads stay available")
             assertTrue(connection.statusIsError, "The user is told why, so they can fix the account")
-            assertFalse(connection.status.orEmpty().startsWith("Offline."))
+            assertFalse(connection.status == app.naviamp.domain.source.NaviampConnectionStatus.Offline)
         }
 
     @Test
@@ -1504,7 +1504,7 @@ class NaviampCoreConnectionControllerTest {
             assertEquals(listOf(false, true), settings.connection.savedConnections.map { it.current })
             assertEquals(listOf<Pair<String?, String>>("source-1" to "source-2"), transitions)
             assertEquals("source-2", offlineSourceId)
-            assertEquals("Offline. Downloaded music remains available.", settings.connection.status)
+            assertEquals(app.naviamp.domain.source.NaviampConnectionStatus.Offline, settings.connection.status)
         }
 
     @Test
@@ -1538,7 +1538,7 @@ class NaviampCoreConnectionControllerTest {
         assertFalse(state.connected)
         assertFalse(state.isConnecting)
         assertTrue(state.statusIsError)
-        assertEquals("Server unavailable", state.status)
+        assertEquals(app.naviamp.domain.source.NaviampConnectionStatus.Failed(app.naviamp.domain.source.ConnectionFailure.ProviderMessage("Server unavailable")), state.status)
     }
 
     @Test
@@ -1550,7 +1550,7 @@ class NaviampCoreConnectionControllerTest {
 
             assertTrue(fixture.port.connectRequests.isEmpty())
             assertEquals(
-                "Enter a server URL and username.",
+                app.naviamp.domain.source.NaviampConnectionStatus.Key("connection_server_url_username_required"),
                 fixture.store.state.value.shell.connectionSettings.connection.status,
             )
             assertTrue(fixture.store.state.value.shell.connectionSettings.connection.statusIsError)
@@ -1602,7 +1602,7 @@ class NaviampCoreConnectionControllerTest {
         fixture.controller.execute(NaviampCoreCommand.Connection.Delete(saved))
         val connection = fixture.store.state.value.shell.connectionSettings.connection
         assertEquals(emptyList<NaviampSavedConnectionUi>(), connection.savedConnections)
-        assertEquals("Deleted Home Music", connection.status)
+        assertEquals(app.naviamp.domain.source.NaviampConnectionStatus.Deleted("Home Music"), connection.status)
     }
 
     @Test
@@ -1617,7 +1617,7 @@ class NaviampCoreConnectionControllerTest {
             assertEquals(null, settings.currentSourceId)
             assertTrue(settings.connection.savedConnections.isEmpty())
             assertFalse(settings.connection.connected)
-            assertEquals("Database reset.", settings.connection.status)
+            assertEquals(app.naviamp.domain.source.NaviampConnectionStatus.DatabaseReset, settings.connection.status)
         }
 
     @Test
@@ -1630,8 +1630,8 @@ class NaviampCoreConnectionControllerTest {
         assertTrue(connection.editingConnection)
         assertEquals(emptyList(), connection.availableMusicFolders)
         assertEquals(
-            "Could not load music folders. You can still edit the connection.",
-            connection.musicFoldersStatus,
+            true,
+            connection.musicFoldersLoadFailed,
         )
     }
 

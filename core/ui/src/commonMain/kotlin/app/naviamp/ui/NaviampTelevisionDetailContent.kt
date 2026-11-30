@@ -78,7 +78,7 @@ internal fun TelevisionAlbumDetail(
     if (detail == null) {
         TelevisionDetailLoading(
             title = screen.selectedAlbum?.title ?: stringResource(Res.string.tv_album),
-            status = screen.status,
+            status = screen.status?.resolve(),
             colors = colors,
             background = headerBackground,
         )
@@ -163,7 +163,7 @@ internal fun TelevisionArtistDetail(
     if (detail == null) {
         TelevisionDetailLoading(
             title = screen.selectedArtist?.title ?: stringResource(Res.string.tv_artist),
-            status = screen.status,
+            status = screen.status?.resolve(),
             colors = colors,
             background = headerBackground,
         )
@@ -191,7 +191,7 @@ internal fun TelevisionArtistDetail(
             TelevisionDetailHero(
                 item = detail.artist,
                 quickAccessKind = QuickAccessKind.Artist,
-                subtitle = detail.artist.localizedSubtitle(),
+                subtitle = detail.artist.displaySubtitle(),
                 metadata = televisionReleaseCountLabel(detail.albums.size),
                 coverArtUrl = detail.artist.coverArtUrl,
                 fallbackCoverArtUrl = detail.artist.fallbackCoverArtUrl,
@@ -397,7 +397,7 @@ internal fun TelevisionPlaylistDetail(
     if (detail == null) {
         TelevisionDetailLoading(
             title = screen.selectedPlaylist?.title ?: stringResource(Res.string.tv_playlist),
-            status = screen.status,
+            status = screen.status?.resolve(),
             colors = colors,
             background = headerBackground,
         )
@@ -479,7 +479,7 @@ internal fun TelevisionPlaylistDetail(
         }
         screen.status?.let { status ->
             item(key = "playlist-status") {
-                Text(status, color = colors.secondaryText, fontSize = 16.sp)
+                Text(status.resolve(), color = colors.secondaryText, fontSize = 16.sp)
             }
         }
     }

@@ -4,6 +4,8 @@ import app.naviamp.app.NaviampNavigationPage
 import app.naviamp.app.NaviampRoutePage
 import app.naviamp.domain.app.NaviampRoute
 import kotlinx.coroutines.CancellationException
+import app.naviamp.ui.NaviampLabel
+import app.naviamp.ui.NaviampMixStatus
 import app.naviamp.domain.Track
 import app.naviamp.domain.sonicmix.SonicMixBias
 import app.naviamp.domain.sonicmix.SonicMixDefaultTargetLength
@@ -139,7 +141,7 @@ class NaviampCoreSonicBuilderController(
     private fun candidateFailure(load: CandidateLoad, cause: Throwable) {
         if (isCurrent(load)) {
             load.phase = if (cause is CancellationException && !load.retry) CandidatePhase.Complete else CandidatePhase.Failed
-            val status = if (cause is CancellationException) null else cause.message ?: "Could not search tracks."
+            val status = if (cause is CancellationException) null else NaviampMixStatus.TrackSearchFailed(cause.message)
             if (load.kind == CandidateKind.Mix) publishMix(false, status) else publishPath(pathSearchLoading(), status)
         }
         if (cause is CancellationException) throw cause
@@ -195,7 +197,7 @@ class NaviampCoreSonicBuilderController(
             is NaviampCoreCommand.SonicPathAction.SelectStart -> {
                 val track = startSuggestions.firstOrNull { it.id.value == action.track.id }
                 if (track == null) {
-                    updatePathStatus("Track is no longer available.")
+                    updatePathStatus(NaviampMixStatus.TrackUnavailable)
                 } else {
                     startTrack = track
                     startSuggestions = emptyList()
@@ -206,7 +208,7 @@ class NaviampCoreSonicBuilderController(
             is NaviampCoreCommand.SonicPathAction.SelectEnd -> {
                 val track = endSuggestions.firstOrNull { it.id.value == action.track.id }
                 if (track == null) {
-                    updatePathStatus("Track is no longer available.")
+                    updatePathStatus(NaviampMixStatus.TrackUnavailable)
                 } else {
                     endTrack = track
                     endSuggestions = emptyList()
@@ -253,7 +255,7 @@ class NaviampCoreSonicBuilderController(
             is NaviampCoreCommand.SonicMixAction.Select -> {
                 val track = mixSuggestions.firstOrNull { it.id.value == action.track.id }
                 if (track == null) {
-                    updateMixStatus("Track is no longer available.")
+                    updateMixStatus(NaviampMixStatus.TrackUnavailable)
                 } else if (selectedMixTracks.none { it.id == track.id }) {
                     selectedMixTracks = (selectedMixTracks + track).take(SonicMixMaxSeeds)
                     mixSuggestions = mixSuggestions.filterNot { it.id == track.id }
@@ -282,9 +284,9 @@ class NaviampCoreSonicBuilderController(
             NaviampCoreCommand.SonicPathAction.SearchStart -> searchPathTracks(start = true)
             NaviampCoreCommand.SonicPathAction.SearchEnd -> searchPathTracks(start = false)
             NaviampCoreCommand.SonicPathAction.Build -> buildPath()
-            NaviampCoreCommand.SonicPathAction.Play -> useGenerated(pathTracks, "sonic path", playback::play)
-            NaviampCoreCommand.SonicPathAction.AddToQueue -> useGenerated(pathTracks, "sonic path", queue::add)
-            is NaviampCoreCommand.SonicPathAction.SaveAsPlaylist -> save(pathTracks, action.name, "sonic path")
+            NaviampCoreCommand.SonicPathAction.Play -> useGenerated(pathTracks, SonicPathLabel, playback::play)
+            NaviampCoreCommand.SonicPathAction.AddToQueue -> useGenerated(pathTracks, SonicPathLabel, queue::add)
+            is NaviampCoreCommand.SonicPathAction.SaveAsPlaylist -> save(pathTracks, action.name, SonicPathLabel)
             else -> applyImmediatePath(action)
         }
     }
@@ -304,20 +306,20 @@ class NaviampCoreSonicBuilderController(
         val query = if (start) currentPathUi().startQuery else currentPathUi().endQuery
         val trimmed = query.trim()
         if (trimmed.isEmpty()) {
-            updatePathUi { it.copy(status = "Enter a track search.") }
+            updatePathUi { it.copy(status = NaviampMixStatus.EnterTrackSearch) }
             return
         }
         val provider = sonicProvider(::updatePathStatus) ?: return
         val load = beginCandidates(if (start) CandidateKind.Start else CandidateKind.End) ?: return
         val generation = if (start) ++startSearchGeneration else ++endSearchGeneration
-        updatePathUi { it.copy(loading = true, status = "Searching tracks...") }
+        updatePathUi { it.copy(loading = true, status = NaviampMixStatus.SearchingTracks) }
         runCatching { provider.search(trimmed, 12).tracks }
             .onSuccess { tracks ->
                 val current = if (start) startSearchGeneration else endSearchGeneration
                 if (generation != current || !isCurrent(load)) return@onSuccess
                 load.phase = CandidatePhase.Complete
                 if (start) startSuggestions = tracks else endSuggestions = tracks
-                publishPath(pathSearchLoading(), if (tracks.isEmpty()) "No matching tracks" else null)
+                publishPath(pathSearchLoading(), if (tracks.isEmpty()) NaviampMixStatus.NoMatchingTracks else null)
             }
             .onFailure { cause ->
                 candidateFailure(load, cause)
@@ -329,20 +331,20 @@ class NaviampCoreSonicBuilderController(
         val start = startTrack
         val end = endTrack
         if (start == null || end == null || start.id == end.id) {
-            updatePathStatus("Choose two different tracks first.")
+            updatePathStatus(NaviampMixStatus.ChooseTwoTracks)
             return
         }
         val generation = ++pathBuildGeneration
-        updatePathUi { it.copy(loading = true, status = "Finding sonic path...") }
+        updatePathUi { it.copy(loading = true, status = NaviampMixStatus.FindingPath) }
         runCatching { SonicPathService(provider).findPath(SonicPathRequest(start, end, currentPathUi().count)) }
             .onSuccess { tracks ->
                 if (generation != pathBuildGeneration) return@onSuccess
                 pathTracks = tracks
-                publishPath(false, if (tracks.isEmpty()) "Sonic path did not return any tracks." else null)
+                publishPath(false, if (tracks.isEmpty()) NaviampMixStatus.PathEmpty else null)
             }
             .onFailure { cause ->
                 if (generation == pathBuildGeneration) {
-                    publishPath(false, cause.message ?: "Could not find sonic path.")
+                    publishPath(false, NaviampMixStatus.PathFailed(cause.message))
                 }
             }
     }
@@ -350,20 +352,20 @@ class NaviampCoreSonicBuilderController(
     private suspend fun searchMixTracks() {
         val query = currentMixUi().query.trim()
         if (query.isEmpty()) {
-            updateMixStatus("Enter a track search.")
+            updateMixStatus(NaviampMixStatus.EnterTrackSearch)
             return
         }
         val provider = sonicProvider(::updateMixStatus) ?: return
         val load = beginCandidates(CandidateKind.Mix) ?: return
         val generation = ++mixSearchGeneration
-        updateMixUi { it.copy(loading = true, status = "Searching tracks...") }
+        updateMixUi { it.copy(loading = true, status = NaviampMixStatus.SearchingTracks) }
         runCatching { provider.search(query, 12).tracks }
             .onSuccess { tracks ->
                 if (generation != mixSearchGeneration || !isCurrent(load)) return@onSuccess
                 load.phase = CandidatePhase.Complete
                 val selectedIds = selectedMixTracks.map(Track::id).toSet()
                 mixSuggestions = tracks.filterNot { it.id in selectedIds }
-                publishMix(false, if (mixSuggestions.isEmpty()) "No matching tracks" else null)
+                publishMix(false, if (mixSuggestions.isEmpty()) NaviampMixStatus.NoMatchingTracks else null)
             }
             .onFailure { cause ->
                 candidateFailure(load, cause)
@@ -373,11 +375,11 @@ class NaviampCoreSonicBuilderController(
     private suspend fun buildMix() {
         val provider = sonicProvider(::updateMixStatus) ?: return
         if (selectedMixTracks.size < 2) {
-            updateMixStatus("Choose at least two seed tracks first.")
+            updateMixStatus(NaviampMixStatus.ChooseTwoSeeds)
             return
         }
         val generation = ++mixBuildGeneration
-        updateMixUi { it.copy(loading = true, status = "Building sonic mix...") }
+        updateMixUi { it.copy(loading = true, status = NaviampMixStatus.BuildingMix) }
         runCatching {
             SonicMixService(provider).buildMix(
                 SonicMixRequest(
@@ -390,10 +392,10 @@ class NaviampCoreSonicBuilderController(
         }.onSuccess { tracks ->
             if (generation != mixBuildGeneration) return@onSuccess
             mixTracks = tracks
-            publishMix(false, if (tracks.isEmpty()) "Sonic mix did not return any tracks." else null)
+            publishMix(false, if (tracks.isEmpty()) NaviampMixStatus.MixEmpty else null)
         }.onFailure { cause ->
             if (generation == mixBuildGeneration) {
-                publishMix(false, cause.message ?: "Could not build sonic mix.")
+                publishMix(false, NaviampMixStatus.MixFailed(cause.message))
             }
         }
     }
@@ -404,42 +406,42 @@ class NaviampCoreSonicBuilderController(
         operation: suspend (List<Track>, String) -> Unit,
     ) {
         if (tracks.isEmpty()) {
-            if (label == "sonic path") updatePathStatus("Build a sonic path first.")
-            else updateMixStatus("Build a sonic mix first.")
+            if (label == SonicPathLabel) updatePathStatus(NaviampMixStatus.BuildPathFirst)
+            else updateMixStatus(NaviampMixStatus.BuildMixFirst)
             return
         }
         runCatching { operation(tracks, label) }
             .onFailure { cause ->
-                if (label == "sonic path") updatePathStatus(cause.message ?: "Could not use sonic path.")
-                else updateMixStatus(cause.message ?: "Could not use sonic mix.")
+                if (label == SonicPathLabel) updatePathStatus(NaviampMixStatus.UsePathFailed(cause.message))
+                else updateMixStatus(NaviampMixStatus.UseMixFailed(cause.message))
             }
     }
 
     private suspend fun save(tracks: List<Track>, requestedName: String, label: String) {
         val name = requestedName.trim()
         if (name.isEmpty() || tracks.isEmpty()) {
-            val status = if (tracks.isEmpty()) "Build a $label first." else "Playlist name cannot be blank."
-            if (label == "sonic path") updatePathStatus(status) else updateMixStatus(status)
+            val status = when { tracks.isNotEmpty() -> NaviampMixStatus.PlaylistNameBlank; label == SonicPathLabel -> NaviampMixStatus.BuildPathFirst; else -> NaviampMixStatus.BuildMixFirst }
+            if (label == SonicPathLabel) updatePathStatus(status) else updateMixStatus(status)
             return
         }
         val provider = providerSource.current()
         if (provider == null) {
-            val status = "Connect to Navidrome to save a $label."
-            if (label == "sonic path") updatePathStatus(status) else updateMixStatus(status)
+            val status = if (label == SonicPathLabel) NaviampMixStatus.SavePathDisconnected else NaviampMixStatus.SaveMixDisconnected
+            if (label == SonicPathLabel) updatePathStatus(status) else updateMixStatus(status)
             return
         }
         runCatching { provider.createPlaylist(name, tracks.map(Track::id)) }
-            .onSuccess { playlistBrowseController.refreshAfterMutation("Saved $name") }
+            .onSuccess { playlistBrowseController.refreshAfterMutation(app.naviamp.ui.NaviampPlaylistStatus.Saved(name)) }
             .onFailure { cause ->
-                if (label == "sonic path") updatePathStatus(cause.message ?: "Could not save sonic path.")
-                else updateMixStatus(cause.message ?: "Could not save sonic mix.")
+                if (label == SonicPathLabel) updatePathStatus(NaviampMixStatus.SavePathFailed(cause.message))
+                else updateMixStatus(NaviampMixStatus.SaveMixFailed(cause.message))
             }
     }
 
-    private fun sonicProvider(publishFailure: (String) -> Unit) = providerSource.current().also { provider ->
+    private fun sonicProvider(publishFailure: (NaviampMixStatus) -> Unit) = providerSource.current().also { provider ->
         val status = when {
-            provider == null -> "Connect to Navidrome to use Sonic features."
-            !provider.capabilities.supportsSonicSimilarity -> "The connected server does not support Sonic features."
+            provider == null -> NaviampMixStatus.SonicDisconnected
+            !provider.capabilities.supportsSonicSimilarity -> NaviampMixStatus.SonicUnsupported
             else -> null
         }
         status?.let(publishFailure)
@@ -474,7 +476,7 @@ class NaviampCoreSonicBuilderController(
         updateMixUi { SharedSonicMixBuilderUi(targetLength = SonicMixDefaultTargetLength) }
     }
 
-    private fun publishPath(loading: Boolean = false, status: String? = currentPathUi().status) {
+    private fun publishPath(loading: Boolean = false, status: NaviampLabel? = currentPathUi().status) {
         val art = coverArtUrl()
         updatePathUi {
             it.copy(
@@ -489,7 +491,7 @@ class NaviampCoreSonicBuilderController(
         }
     }
 
-    private fun publishMix(loading: Boolean = false, status: String? = currentMixUi().status) {
+    private fun publishMix(loading: Boolean = false, status: NaviampLabel? = currentMixUi().status) {
         val art = coverArtUrl()
         updateMixUi {
             it.copy(
@@ -507,8 +509,8 @@ class NaviampCoreSonicBuilderController(
         return { id -> id?.let { provider?.coverArtUrl(it) } }
     }
 
-    private fun updatePathStatus(status: String) = updatePathUi { it.copy(loading = false, status = status) }
-    private fun updateMixStatus(status: String) = updateMixUi { it.copy(loading = false, status = status) }
+    private fun updatePathStatus(status: NaviampMixStatus) = updatePathUi { it.copy(loading = false, status = status) }
+    private fun updateMixStatus(status: NaviampMixStatus) = updateMixUi { it.copy(loading = false, status = status) }
     private fun currentPathUi() = stateStore.state.value.shell.sonicPathBuilder
     private fun currentMixUi() = stateStore.state.value.shell.sonicMixBuilder
     private fun updatePathUi(transform: (SharedSonicPathBuilderUi) -> SharedSonicPathBuilderUi) {
@@ -525,3 +527,6 @@ private fun SharedSonicMixBiasUi.toDomain(): SonicMixBias = when (this) {
     SharedSonicMixBiasUi.Unplayed -> SonicMixBias.Unplayed
     SharedSonicMixBiasUi.Recent -> SonicMixBias.Recent
 }
+
+/** Queue label for a played or queued Sonic path; it also tells the path builder from the mix builder. */
+private const val SonicPathLabel = "sonic path"

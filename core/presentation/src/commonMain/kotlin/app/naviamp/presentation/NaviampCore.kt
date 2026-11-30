@@ -193,7 +193,7 @@ class NaviampCore private constructor(
         provider = providerSource.current(),
         sidecars = sidecars.snapshot(),
         playbackEngineRows = playbackDiagnostics(),
-        playbackProfileRows = playbackController.playbackProfileDiagnostics(),
+        playbackProfile = playbackController.playbackProfileDiagnostics(),
         external = diagnostics.snapshot(),
         connectionAttemptRows = connectionAttemptLog.diagnosticRows(),
     )
@@ -572,7 +572,6 @@ class NaviampCore private constructor(
                 downloads::playlistTracksChanged,
                 playbackProfiles,
                 syncLibrary = catalog::syncSmartPlaylistPreview,
-                messages = services.playlists.messages,
             )
             val playback = NaviampCorePlaybackController(
                 scope,
@@ -735,7 +734,6 @@ class NaviampCore private constructor(
             playback.attachNativePlayback()
             val trackActions = NaviampCoreTrackActionController(mediaRegistry, mediaTransactions,
                 isUnavailableOfflinePlaylistTrack = playlistBrowse::isUnavailableOffline,
-                notDownloadedMessage = services.playlists.messages.trackNotDownloaded,
                 publishPlaylistNotice = playlistBrowse::publishDetailNotice,
                 openPlaylistMembership = playlistMembership::open,
                 generatedRadio = generatedStations)

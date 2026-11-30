@@ -4,6 +4,11 @@ Release changes are grouped into user-facing Features, Bug Fixes, and deployment
 
 ## Unreleased
 
+### Improvements
+
+- Extend selected-language coverage to shared status messages, menus, playback controls, Downloads, Android Auto sections and the Android playback notification channel.
+- Expose settings switches as accessible toggles and read embedded audio tags on demand through one shared reader, including music in Android storage folders.
+
 ### Bug fixes
 
 - Keep the audio-focus request across explicit Pause while releasing the playback wake lock. Stop, completion, errors and permanent focus loss still yield focus; an explicit pause does not automatically resume.

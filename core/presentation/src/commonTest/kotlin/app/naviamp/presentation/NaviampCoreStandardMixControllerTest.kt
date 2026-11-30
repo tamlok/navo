@@ -399,8 +399,7 @@ class NaviampCoreStandardMixControllerTest {
         assertEquals(listOf("Music", "Rock", "Dream Pop", "Shoegaze"), ui.treeRows.map { it.title })
         assertEquals(listOf(0, 1, 2, 2), ui.treeRows.map { it.depth })
         assertEquals(4, ui.treeRows[1].selectableGenreCount)
-        assertEquals(345, ui.treeRows[2].trackCount)
-        assertEquals(12, ui.treeRows[2].albumCount)
+        assertEquals(345 to 12, ui.treeRows[2].trackCount to ui.treeRows[2].albumCount)
 
         fixture.controller.execute(
             NaviampCoreCommand.MixBuilder.Genre(
@@ -451,9 +450,9 @@ class NaviampCoreStandardMixControllerTest {
         fixture.controller.execute(NaviampCoreCommand.MixBuilder.Album(NaviampCoreCommand.AlbumAction.Play))
         fixture.controller.execute(NaviampCoreCommand.MixBuilder.Genre(NaviampCoreCommand.GenreAction.Play))
 
-        assertEquals("Select artists with matched songs first.", fixture.store.state.value.shell.artistMixBuilder.status)
-        assertEquals("Select albums with matched songs first.", fixture.store.state.value.shell.albumMixBuilder.status)
-        assertEquals("Select at least one genre first.", fixture.store.state.value.shell.genreMixBuilder.status)
+        assertEquals(app.naviamp.ui.NaviampMixStatus.ArtistSeedsRequired, fixture.store.state.value.shell.artistMixBuilder.status)
+        assertEquals(app.naviamp.ui.NaviampMixStatus.AlbumSeedsRequired, fixture.store.state.value.shell.albumMixBuilder.status)
+        assertEquals(app.naviamp.ui.NaviampMixStatus.GenreRequired, fixture.store.state.value.shell.genreMixBuilder.status)
     }
 
     private fun fixture(

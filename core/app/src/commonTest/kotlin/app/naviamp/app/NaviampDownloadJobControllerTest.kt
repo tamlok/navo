@@ -2,6 +2,7 @@ package app.naviamp.app
 
 import app.naviamp.domain.Track
 import app.naviamp.domain.TrackId
+import app.naviamp.domain.cache.DownloadBlockReason
 import app.naviamp.domain.cache.DownloadJob
 import app.naviamp.domain.cache.DownloadJobUpdate
 import app.naviamp.domain.cache.PersistedDownloadJob
@@ -10,6 +11,7 @@ import app.naviamp.domain.cache.KeepDownloadedCollectionPolicy
 import app.naviamp.domain.cache.KeepDownloadedReconciliationPlan
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -33,7 +35,7 @@ class NaviampDownloadJobControllerTest {
     @Test
     fun preflightRequiresConnectionAndHonorsMobileDataSetting() {
         assertEquals(
-            "Connect to Navidrome before downloading.",
+            DownloadBlockReason.MissingConnection,
             naviampDownloadPreflightStatus(
                 providerAvailable = false,
                 sourceId = null,
@@ -42,7 +44,7 @@ class NaviampDownloadJobControllerTest {
             ),
         )
         assertEquals(
-            "Downloads over mobile data are disabled.",
+            DownloadBlockReason.MobileDataDisabled,
             naviampDownloadPreflightStatus(
                 providerAvailable = true,
                 sourceId = "source",
@@ -100,9 +102,9 @@ class NaviampDownloadJobControllerTest {
             ),
         )
         assertTrue(completed.tracksToDownload.isEmpty())
-        assertNull(completed.downloadLabel)
+        assertNull(completed.keepingCollection)
         assertTrue(completed.refreshDownloads)
-        assertTrue(policy.name in assertNotNull(completed.status))
+        assertEquals(policy.name, completed.upToDateCollection)
 
         val pending = keepDownloadedReconciliationApplication(
             policy,
@@ -113,7 +115,9 @@ class NaviampDownloadJobControllerTest {
             ),
         )
         assertEquals(listOf(track("one")), pending.tracksToDownload)
-        assertTrue(policy.name in assertNotNull(pending.downloadLabel))
+        assertEquals(policy.name, pending.keepingCollection)
+        assertNull(pending.upToDateCollection)
+        assertFalse(pending.refreshDownloads)
     }
 
     private fun track(id: String) = Track(

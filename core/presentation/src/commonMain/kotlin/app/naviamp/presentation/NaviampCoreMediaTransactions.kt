@@ -38,6 +38,7 @@ import app.naviamp.domain.radio.popularTracksRadioRequest
 import app.naviamp.domain.radio.trackRadioRequest
 import app.naviamp.domain.radio.withRadioCoverArtIds
 import app.naviamp.domain.radio.sessionSubtitle
+import app.naviamp.ui.sessionSubtitleLabel
 import app.naviamp.domain.Genre
 import app.naviamp.domain.settings.RecentRadioStream
 import app.naviamp.domain.settings.effectiveSonicSimilarityEnabled
@@ -315,7 +316,7 @@ class NaviampCoreMediaTransactions(
 
     override suspend fun addTrackRadio(seed: Track, playNext: Boolean) {
         val provider = providerOrPublish() ?: return
-        busyIndicator.during("Loading track radio...") {
+        busyIndicator.during(app.naviamp.ui.NaviampBusyMessage.LoadingTrackRadio.label) {
             runCatching {
                 val settings = stateStore.state.value.shell.playback.settings
                 RadioService(provider, count = settings.radioMinimumTracks, tuning = settings.radioTuning,
@@ -667,6 +668,7 @@ class NaviampCoreMediaTransactions(
                     id = recent.id,
                     title = recent.label,
                     subtitle = recent.sessionSubtitle(),
+                    subtitleLabel = recent.sessionSubtitleLabel(),
                     coverArtUrl = coverArtUrls.firstOrNull(),
                     coverArtUrls = coverArtUrls,
                 )

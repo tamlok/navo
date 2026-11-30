@@ -14,7 +14,7 @@ import app.naviamp.domain.playback.QueueAwarePlaybackEngine
 import app.naviamp.domain.playback.NetworkCertificateVerificationPlaybackEngine
 import app.naviamp.domain.playback.StereoDownmixPlaybackEngine
 import app.naviamp.domain.playback.VisualizerPlaybackEngine
-import app.naviamp.domain.playback.lyricsLoadingStatus
+import app.naviamp.ui.NaviampLyricsStatus
 import app.naviamp.domain.TrackId
 import app.naviamp.domain.InternetRadioStation
 import app.naviamp.domain.AudioCodec
@@ -1142,38 +1142,27 @@ class NaviampCorePlaybackEngineAdapterTest {
     }
 
     @Test
-    fun foregroundLyricsAndTagsDoNotWaitForNextTrackLookup() = runTest {
-        for (stallTags in listOf(false, true)) {
-            val fixture = LyricsPrefetchCatalogFixture(this)
-            val current = fixture.provider.track
-            val next = current.copy(id = TrackId("next"))
-            val started = CompletableDeferred<Unit>()
-            if (stallTags) {
-                fixture.localAudioEnabled = true
-                fixture.repository.load = { _, id -> if (id == next.id) null else fixture.lyrics(id) }
-                fixture.readTags = { audio ->
-                    if (audio.path == "next") { started.complete(Unit); awaitCancellation() }
-                    listOf(AudioTag("COMMENT", "Current tags"))
-                }
-            } else {
-                fixture.repository.load = { _, id ->
-                    if (id == next.id) { started.complete(Unit); awaitCancellation() }
-                    fixture.lyrics(id)
-                }
-            }
-            fixture.services.effects.playQueueSelection(PlaybackQueue(listOf(current, next), 0), 0)
-            runCurrent()
-            assertTrue(started.isCompleted)
-            val foreground = launch {
-                fixture.services.sidecars.loadForTrack(current)
-                fixture.services.sidecars.loadLyrics(current)
-            }
-            runCurrent()
-            assertTrue(foreground.isCompleted, "Foreground work must not share prefetch mutexes")
-            assertEquals(current.id.value, fixture.services.sidecars.snapshot().lyrics?.lines?.single()?.text)
-            fixture.services.effects.stop()
-            runCurrent()
+    fun foregroundLyricsDoNotWaitForNextProviderLookup() = runTest {
+        val fixture = LyricsPrefetchCatalogFixture(this)
+        val current = fixture.provider.track
+        val next = current.copy(id = TrackId("next"))
+        val started = CompletableDeferred<Unit>()
+        fixture.repository.load = { _, id ->
+            if (id == next.id) { started.complete(Unit); awaitCancellation() }
+            fixture.lyrics(id)
         }
+        fixture.services.effects.playQueueSelection(PlaybackQueue(listOf(current, next), 0), 0)
+        runCurrent()
+        assertTrue(started.isCompleted)
+        val foreground = launch {
+            fixture.services.sidecars.loadForTrack(current)
+            fixture.services.sidecars.loadLyrics(current)
+        }
+        runCurrent()
+        assertTrue(foreground.isCompleted, "Foreground work must not share prefetch mutexes")
+        assertEquals(current.id.value, fixture.services.sidecars.snapshot().lyrics?.lines?.single()?.text)
+        fixture.services.effects.stop()
+        runCurrent()
     }
 
     @Test
@@ -2397,7 +2386,7 @@ class NaviampCorePlaybackEngineAdapterTest {
         assertTrue(sidecars.snapshot().lyricsLoading)
         advanceTimeBy(151L)
         runCurrent()
-        assertEquals(lyricsLoadingStatus(onlineLyricsEnabled = true), sidecars.snapshot().lyricsStatus)
+        assertEquals(NaviampLyricsStatus.Loading(online = true), sidecars.snapshot().lyricsStatus)
         lyricsLoad.join()
         assertEquals("Core lyric", sidecars.snapshot().lyrics?.lines?.single()?.text)
         assertEquals(125, sidecars.snapshot().lyrics?.offsetMillis)
@@ -2416,7 +2405,7 @@ class NaviampCorePlaybackEngineAdapterTest {
         advanceTimeBy(151L)
         runCurrent()
         assertEquals(null, sidecars.snapshot().lyrics)
-        assertEquals(lyricsLoadingStatus(onlineLyricsEnabled = true), sidecars.snapshot().lyricsStatus)
+        assertEquals(NaviampLyricsStatus.Loading(online = true), sidecars.snapshot().lyricsStatus)
         lyricsReload.join()
         assertEquals("Core lyric", sidecars.snapshot().lyrics?.lines?.single()?.text)
 
@@ -2717,15 +2706,15 @@ class NaviampCorePlaybackEngineAdapterTest {
     }
 }
 
-private class LyricsPrefetchCatalogFixture(scope: CoroutineScope) {
+internal class LyricsPrefetchCatalogFixture(scope: CoroutineScope) {
     val provider = FakeCoreMediaProvider()
-    val engine = RecordingPlaybackEngine()
+    private val engine = RecordingPlaybackEngine()
     val lyricsRequests = mutableListOf<TrackId>()
     val waveformReads = mutableListOf<TrackId>()
     var audioDownloads = 0
     var localAudioEnabled = false
     var cache = CacheSettings(audioCachingEnabled = false, unmeteredAudioPrefetchDepth = 0, meteredAudioPrefetchDepth = 0, waveformsEnabled = true)
-    var readTags: suspend (PlaybackLocalAudio) -> List<AudioTag> = { emptyList() }
+    var openAudio: (String) -> app.naviamp.audiotags.CloseableAudioByteSource? = { null }
     val repository = RefreshLyricsRepository { _, id -> lyricsRequests += id; lyrics(id) }
     private val assets = object : PlaybackAudioAssetRepository {
         override suspend fun downloadedAudio(sourceId: String, trackId: TrackId) =
@@ -2753,7 +2742,7 @@ private class LyricsPrefetchCatalogFixture(scope: CoroutineScope) {
         waveformAnalyzer = object : AudioWaveformAnalyzer {
             override suspend fun analyze(source: AudioWaveformAnalysisSource): AudioWaveform? = error("Unexpected waveform analysis")
         },
-        audioTagReader = { readTags(it) },
+        audioFiles = { openAudio(it) },
         lyricsRepository = repository,
         lyricsOffsetRepository = object : LyricsOffsetRepository {
             override fun lyricsOffsetMillis(sourceId: String, trackId: TrackId): Int? = null
@@ -2821,7 +2810,7 @@ private class LyricsRefreshFixture(offsets: LyricsOffsetRepository? = null) {
     }
 }
 
-private class RefreshLyricsRepository(
+internal class RefreshLyricsRepository(
     var load: suspend (String, TrackId) -> Lyrics?,
 ) : LyricsSidecarRepository {
     override var onlineProviders = emptyList<app.naviamp.domain.lyrics.LyricsProvider>()
