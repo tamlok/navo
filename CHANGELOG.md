@@ -2,23 +2,41 @@
 
 Release changes are grouped into user-facing Features, Bug Fixes, and deployment or infrastructure-related System Settings. Internal task-tracking notes are intentionally not included.
 
-## Unreleased
+## v2.1.1
+
+Navo 2.1.1 improves selected-language coverage and embedded audio metadata, with accessibility and Android playback-focus fixes.
 
 ### Improvements
 
-- Extend selected-language coverage to shared status messages, menus, playback controls, Downloads, Android Auto sections and the Android playback notification channel.
-- Expose settings switches as accessible toggles and read embedded audio tags on demand through one shared reader, including music in Android storage folders.
+- Extend selected-language coverage across menus, dialogs, player controls and Downloads.
+- Keep connection, settings sync, search, Radio, playlist and playback statuses in the selected language, including after a language change.
+- Localize Android Auto browse sections and the Android playback notification channel, including language changes without restarting.
+- Read embedded tags, lyrics and ReplayGain with bounded on-demand reads, including music in Android storage folders.
+- Expose Settings switches as accessible toggles with checked state and a single focus target.
 
 ### Bug fixes
 
-- Keep the audio-focus request across explicit Pause while releasing the playback wake lock. Stop, completion, errors and permanent focus loss still yield focus; an explicit pause does not automatically resume.
-- Keep manual Next/Previous and queue jumps in a Loading transition instead of stopping the playback session and giving up audio focus while the next stream is resolved. Explicit Stop and stream failures remain terminal.
-- Serialize audio-focus decisions with playback commands so overlapping callbacks cannot undo an explicit pause or stop, or apply an old focus request to replacement playback.
+- Keep Android audio focus during an explicit pause while releasing the playback wake lock. Stop, completion, errors and permanent focus loss still release focus; an explicit pause does not automatically resume.
+- Keep manual Next/Previous and queue jumps in Loading instead of briefly stopping the playback session and giving up audio focus. The outgoing stream is still silenced promptly.
+- Serialize audio-focus callbacks with playback commands so obsolete callbacks cannot override a later pause, stop or replacement stream.
 
-### Diagnostics
+### Upgrade notes
 
-- Added an opt-in Android test build that exports privacy-limited media-button and playback-session traces for investigating car head-unit controls without ADB. This is diagnostic tooling, not a steering-wheel compatibility fix.
-- Extend the opt-in Android diagnostic trace with audio-focus requests, callback handling, playback decisions and Activity foreground/background events. Exports include recording timestamps and thread IDs; this does not establish a fix for car-pad audio glitches.
+- No special upgrade steps are required from Navo 2.1.0. Accounts, settings, playlists, downloads and custom folder choices are retained. The storage and settings-sync schemas are unchanged.
+- Android build 71 updates build 70 and earlier with the same signing key. Windows installers retain the existing upgrade family.
+- Local Navo 2.12.x development installs still need a manual 2.1.1 download. On Windows, back up settings and uninstall the development installer first.
+
+### Known issues
+
+- Custom Android storage requires persisted read/write access, seekable files and renaming. Protected roots and some cloud or document providers are unsupported.
+- Connect remains beta and requires reachable devices. On Android, reopen Connect a device if Nearby misses a newly displayed code. Hands-on camera scanning is not yet acceptance-verified; use code entry if unavailable.
+- Only Windows x64 and Android 8.0 or newer (API 26) packages are released. No Navo store listing, macOS, Linux, iOS or Apple TV download is included. Windows downloads are not publisher-signed and may show a security warning.
+- With Offline Mode off, Windows startup or an unreachable server on an apparently connected network can still wait for provider timeouts before offline fallback.
+- Cast needs compatible online media and a reachable receiver. Vehicle integration depends on the head unit. Manual track-transition and foreground-switch audio behavior still require physical vehicle retesting; this release does not establish a general car-audio fix.
+
+### Thanks
+
+- Thanks to @ursasmar for reporting, implementing and testing the upstream localization, accessibility and embedded-audio-tag improvements included in this release.
 
 ## v2.1.0
 

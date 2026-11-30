@@ -235,7 +235,7 @@ wait for provider timeouts before falling back. Download music before going offl
 
 ## Download and cache folders
 
-The 2.1.0 source adds custom folders in My → Settings → Downloads / Audio Cache → Location.
+Since Navo 2.1.0, custom folders are available in My → Settings → Downloads / Audio Cache → Location.
 Both use the selected folder directly; Navo does not append a subfolder. Choose different folders
 for downloads and audio cache. Existing locations stay unchanged until you choose another folder.
 
@@ -292,7 +292,7 @@ namespaces; the final ID does not migrate them automatically. The existing signi
 Local Navo development builds may display 2.12.x. The update checker will not offer a lower-numbered
 public release; download the latest public release manually. On Windows, back up shared settings
 and uninstall the development installer before installing it under the same fork installer family.
-Android updates require the same signing key and a higher build code; build 70 can replace build 69 and earlier.
+Android updates require the same signing key and a higher build code; build 71 can replace build 70 and earlier.
 
 `APPLICATION_NAME` defines Navo's product and package names; `APPLICATION_ID` and `RELEASE_REPOSITORY`
 retain its identity and update channel. Historical release notes and acceptance records describe
@@ -306,7 +306,8 @@ and sync; use Navo 1.0.0 or later on devices sharing generated-station settings 
 
 Since 1.1.0, Simplified Chinese covers previously hardcoded pages, menus, smart playlists,
 player controls and accessibility labels. The 1.1.1 source also localizes Connect status messages.
-Some playlist-dialog status lines and Android notification-channel labels remain in English.
+The 2.1.1 source extends selected-language coverage to shared status messages, playlist dialogs,
+Android Auto browse sections and Android playback notification-channel labels.
 Names from your library are not translated.
 
 
@@ -370,7 +371,7 @@ running apps and does not launch an older build when compilation fails.
 
 ### Release and verification guidance
 
-The [Navo 2.1.0 readiness record](docs/releases/v2.1.0-readiness.md) tracks release gates and
+The [Navo 2.1.1 readiness record](docs/releases/v2.1.1-readiness.md) tracks release gates and
 publication status. Fork packaging and enabled checks follow the [development workflow](docs/development-workflow.md).
 
 Shared test guidance is documented in [Testing](docs/testing.md). The shared

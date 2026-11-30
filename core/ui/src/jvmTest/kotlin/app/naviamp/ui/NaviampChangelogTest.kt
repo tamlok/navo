@@ -5,27 +5,32 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class NaviampChangelogTest {
-    @Test fun release210DescribesExactStorageFoldersAndSafeRelocation() {
+    @Test fun release211DescribesLocalizationMetadataAndPlaybackFocusFixes() {
         val about = NaviampAboutUi()
-        assertEquals("v2.1.0", about.version)
-        assertEquals("70", about.buildNumber)
-        assertEquals(listOf("Features", "Upgrade notes", "Known issues"), about.changelog.map { it.title })
+        assertEquals("v2.1.1", about.version)
+        assertEquals("71", about.buildNumber)
+        assertEquals(listOf("Improvements", "Bug fixes", "Upgrade notes", "Known issues", "Thanks"), about.changelog.map { it.title })
         val sections = about.changelog.associate { it.title to it.entries }
-        val features = sections.getValue("Features")
-        assertTrue(features.first().contains("selected folder directly") && features.first().contains("without adding a subfolder"))
-        assertTrue(features.any { it.contains("existing songs") && it.contains("metadata") && it.contains("cache folder") && it.contains("unrelated files") })
-        assertTrue(features.any { it.contains("system picker") && it.contains("persistent access") && it.contains("this device") })
+        val improvements = sections.getValue("Improvements")
+        assertTrue(improvements.first().contains("selected-language"))
+        assertTrue(improvements.any { it.contains("settings sync") && it.contains("language change") })
+        assertTrue(improvements.any { it.contains("Android Auto") && it.contains("notification channel") })
+        assertTrue(improvements.any { it.contains("embedded tags") && it.contains("ReplayGain") && it.contains("Android storage folders") })
+        assertTrue(improvements.any { it.contains("accessible toggles") && it.contains("checked state") })
+        val fixes = sections.getValue("Bug fixes")
+        assertTrue(fixes.any { it.contains("explicit pause") && it.contains("wake lock") && it.contains("permanent focus loss") })
+        assertTrue(fixes.any { it.contains("Next/Previous") && it.contains("Loading") && it.contains("silenced promptly") })
+        assertTrue(fixes.any { it.contains("obsolete callbacks") && it.contains("pause, stop or replacement") })
         val upgrades = sections.getValue("Upgrade notes")
-        assertTrue(upgrades.any { it.contains("No special installation steps") && it.contains("1.2.0") && it.contains("retained") })
-        assertTrue(upgrades.any { it.contains("schema 2") })
-        assertTrue(upgrades.any { it.contains("do not change on upgrade") && it.contains("different folders") })
-        assertTrue(upgrades.any { it.contains("second copy") && it.contains("queued for later cleanup") })
-        assertTrue(upgrades.any { it.contains("uninstall") && it.contains("build 70") && it.contains("same signing key") })
+        assertTrue(upgrades.any { it.contains("No special upgrade steps") && it.contains("2.1.0") && it.contains("schemas are unchanged") })
+        assertTrue(upgrades.any { it.contains("build 71") && it.contains("same signing key") })
         val limitations = sections.getValue("Known issues")
         assertTrue(limitations.any { it.contains("seekable") && it.contains("renaming") && it.contains("unsupported") })
         assertTrue(limitations.any { it.contains("Nearby") && it.contains("camera scanning is not yet acceptance-verified") })
         assertTrue(limitations.any { it.contains("not publisher-signed") && it.contains("Only Windows x64 and Android") })
-        assertTrue(limitations.any { it.contains("Windows startup") && it.contains("provider timeouts") })
+        assertTrue(limitations.any { it.contains("physical vehicle retesting") && it.contains("does not establish a general car-audio fix") })
+        assertTrue(sections.getValue("Thanks").single().contains("@ursasmar"))
+        assertTrue(sections.getValue("Thanks").none { it.contains("first-time") })
         assertTrue(about.changelog.flatMap { it.entries }.none { it.contains("https://") })
     }
 }

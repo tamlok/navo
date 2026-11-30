@@ -2862,31 +2862,45 @@ private val DefaultNaviampLibraries = listOf(
 // Release notes stay in English and out of localized string resources.
 private val DefaultNaviampChangelog = listOf(
     NaviampChangelogSectionUi(
-        title = "Features",
+        title = "Improvements",
         entries = listOf(
-            "Choose separate download and audio-cache folders on Windows and Android from My → Settings. Both use the selected folder directly, without adding a subfolder.",
-            "Changing the download folder moves existing songs and retains their metadata. Changing the cache folder clears old cached audio instead; unrelated files are left alone.",
-            "On Android, select a supported folder with the system picker and grant persistent access. Folder choices stay on this device rather than syncing to other devices.",
+            "Extend selected-language coverage across menus, dialogs, player controls and Downloads.",
+            "Keep connection, settings sync, search, Radio, playlist and playback statuses in the selected language, including after a language change.",
+            "Localize Android Auto browse sections and the Android playback notification channel, including language changes without restarting.",
+            "Read embedded tags, lyrics and ReplayGain with bounded on-demand reads, including music in Android storage folders.",
+            "Expose Settings switches as accessible toggles with checked state and a single focus target.",
+        ),
+    ),
+    NaviampChangelogSectionUi(
+        title = "Bug fixes",
+        entries = listOf(
+            "Keep Android audio focus during an explicit pause while releasing the playback wake lock. Stop, completion, errors and permanent focus loss still release focus; an explicit pause does not automatically resume.",
+            "Keep manual Next/Previous and queue jumps in Loading instead of briefly stopping the playback session and giving up audio focus. The outgoing stream is still silenced promptly.",
+            "Serialize audio-focus callbacks with playback commands so obsolete callbacks cannot override a later pause, stop or replacement stream.",
         ),
     ),
     NaviampChangelogSectionUi(
         title = "Upgrade notes",
         entries = listOf(
-            "No special installation steps are required from Navo 1.2.0. Accounts, settings, playlists and existing downloads are retained; the storage database upgrades automatically. Settings sync remains schema 2.",
-            "Existing storage locations do not change on upgrade. Choose a new location explicitly, and use different folders for downloads and audio cache.",
-            "Moving downloads temporarily requires space for a second copy. Original files remain until the move succeeds; locked or unavailable old files stay queued for later cleanup.",
-            "Local Navo 2.12.x development installs need a manual 2.1.0 download. On Windows, back up settings and uninstall the development installer first. Android build 70 updates build 69 and earlier with the same signing key.",
+            "No special upgrade steps are required from Navo 2.1.0. Accounts, settings, playlists, downloads and custom folder choices are retained. The storage and settings-sync schemas are unchanged.",
+            "Android build 71 updates build 70 and earlier with the same signing key. Windows installers retain the existing upgrade family.",
+            "Local Navo 2.12.x development installs still need a manual 2.1.1 download. On Windows, back up settings and uninstall the development installer first.",
         ),
     ),
     NaviampChangelogSectionUi(
         title = "Known issues",
         entries = listOf(
-            "Custom Android storage requires read/write access, seekable files and renaming. Protected storage roots and some cloud or document providers are unsupported.",
+            "Custom Android storage requires persisted read/write access, seekable files and renaming. Protected roots and some cloud or document providers are unsupported.",
             "Connect remains beta and requires reachable devices. On Android, reopen Connect a device if Nearby misses a newly displayed code. Hands-on camera scanning is not yet acceptance-verified; use code entry if unavailable.",
             "Only Windows x64 and Android 8.0 or newer (API 26) packages are released. No Navo store listing, macOS, Linux, iOS or Apple TV download is included. Windows downloads are not publisher-signed and may show a security warning.",
             "With Offline Mode off, Windows startup or an unreachable server on an apparently connected network can still wait for provider timeouts before offline fallback.",
-            "Cast needs compatible online media and a reachable receiver. Vehicle integration depends on the head unit; physical vehicle acceptance is not established by emulator checks.",
-            "Some playlist-dialog status lines and Android notification-channel labels remain in English.",
+            "Cast needs compatible online media and a reachable receiver. Vehicle integration depends on the head unit. Manual track-transition and foreground-switch audio behavior still require physical vehicle retesting; this release does not establish a general car-audio fix.",
+        ),
+    ),
+    NaviampChangelogSectionUi(
+        title = "Thanks",
+        entries = listOf(
+            "Thanks to @ursasmar for reporting, implementing and testing the upstream localization, accessibility and embedded-audio-tag improvements included in this release.",
         ),
     ),
 )
