@@ -131,6 +131,8 @@ The export includes only fixed app/OS/device-model facts and typed input/session
 credentials, song metadata, intent extras, typed characters, serial number, fingerprint or filesystem path.
 The capture layer does not consume/remap keys or change transport commands, and requests no additional
 permissions. Current test builds also include the shared pause and track-transition corrections described above.
+Activity key capture observes the public `Window.Callback` boundary and delegates every event and
+dispatch result to the original callback. Normal release builds do not install this diagnostic wrapper.
 
 `AndroidMediaInputDiagnosticsInstrumentedTest` includes an opt-in `focusDiagnosticFixture=true`
 case for an idle/paused test installation. It plays a temporary muted WAV through the real Android

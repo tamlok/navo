@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.support.v4.media.session.MediaSessionCompat
 import android.view.KeyEvent
+import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -64,6 +65,13 @@ internal object AndroidNaviampMediaInputDiagnostics {
 
     fun activityCreated(activity: ComponentActivity) {
         if (log == null) return
+        val original = requireNotNull(activity.window.callback)
+        activity.window.callback = object : Window.Callback by original {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                key(activity, NaviampMediaInputSource.Activity, event)
+                return original.dispatchKeyEvent(event)
+            }
+        }
         record(activity, NaviampMediaInputSource.Activity, NaviampMediaInputCommand.Create)
         activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
             val command = when (event) {

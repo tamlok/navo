@@ -5,7 +5,6 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -34,7 +33,6 @@ import app.naviamp.presentation.NaviampCoreApp
 import app.naviamp.presentation.NaviampCoreCommand
 import app.naviamp.presentation.systemBackCommand
 import app.naviamp.presentation.NaviampMediaInputDiagnosticsDialog
-import app.naviamp.presentation.NaviampMediaInputSource
 import app.naviamp.ui.NaviampStatsForNerdsDialog
 import app.naviamp.ui.LocalNaviampSystemBackDispatcher
 import app.naviamp.ui.NaviampApplicationSurface
@@ -131,11 +129,6 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
-    }
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        AndroidNaviampMediaInputDiagnostics.key(this, NaviampMediaInputSource.Activity, event)
-        return super.dispatchKeyEvent(event)
     }
 
     override fun onNewIntent(intent: Intent) {

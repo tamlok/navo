@@ -59,8 +59,9 @@ class AndroidMediaInputDiagnosticsInstrumentedTest {
         val start = log.snapshot().recorded
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
+                val callback = requireNotNull(activity.window.callback)
                 for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
-                    activity.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_F1))
+                    callback.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_F1))
                     // Exercise the filter without inserting text into the user's current screen.
                     AndroidNaviampMediaInputDiagnostics.key(activity, NaviampMediaInputSource.Activity,
                         KeyEvent(action, KeyEvent.KEYCODE_A))
