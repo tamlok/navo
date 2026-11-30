@@ -31,7 +31,9 @@ class AndroidNaviampApplicationRuntime private constructor(context: Context) {
         throw IllegalStateException("BASS is required for Android playback.", error)
     }.also(::configureBassNetworkProxy)
     private val bass = AndroidBassAudioBackend(bassJni, appContext.contentResolver)
-    private val engine = AndroidFocusedBassPlaybackEngine(appContext, bass)
+    private val engine = AndroidFocusedBassPlaybackEngine(
+        appContext, bass, diagnostics = AndroidNaviampMediaInputDiagnostics.focusSink,
+    )
     private val catalog = AndroidNaviampCoreCatalog.create(
         context = appContext,
         scope = scope,

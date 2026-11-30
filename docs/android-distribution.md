@@ -83,6 +83,12 @@ and a failed replacement remains a terminal error. Automatic/gapless advancement
 natural completion keep their existing behavior. An already-admitted native completion or failure
 is not retroactively cancelled by a manual skip. The manual-transition change still needs a car retest.
 
+Audio-focus policy and transport actions share a serialized common owner. Native callbacks enqueue
+work on a shared worker dispatcher without waiting for a lock held by a BASS operation. Callback
+generations reject obsolete focus requests and playback sessions, and a late Playing sample cannot
+undo explicit pause/stop intent. This addresses callback concurrency; it is not evidence that the
+reported foreground-switch sound glitch is fixed on a physical head unit.
+
 ### APK-only media-input diagnostics
 
 For head units without ADB access, build an opt-in diagnostic APK:
@@ -103,16 +109,36 @@ Stats for Nerds → Save** and choose Downloads or a USB document provider. Send
 only after the write completes, and survives opening/closing the dialog and Activity recreation.
 Cancelling the picker is not a successful save; a failed write shows Error and can be retried.
 
-The in-memory trace retains the latest 128 events, with sequence numbers, timestamps, eviction and
-capture-failure counts. It records non-text key codes/actions, native session state and action masks,
-Core playback capabilities, callback routes, and a current session/music-active probe at export.
-`musicActive` is Android's global music-stream probe, not the identity of the playing app or the
-audio-focus holder. These traces do not contain audio-focus ownership events.
+The in-memory trace retains the latest 128 events, with sequence numbers, epoch and monotonic
+recording timestamps, numeric recording-thread IDs, eviction and capture-failure counts. JSON schema
+2 preserves the key/session fields and adds typed audio-focus events and a separate `currentFocus`
+snapshot. Focus events cover request results, abandonment, handled gain/loss/duck callbacks, ignored
+obsolete callbacks, playback-state changes, and selected pause/resume/volume operations. Focus
+capture uses cached media facts; it does not query Core or MediaSession from a native audio callback.
+Activity Foreground/Background/Destroy records distinguish window restoration from transport Stop.
+
+While parked, play a song, switch to another app and return, then save the trace immediately using
+the same Stats for Nerds flow. Compare focus actions and playback-state changes with the foreground
+event. A selected native action is not proof it succeeded: inspect the subsequent playback state.
+Focus timestamps describe serialized handling/recording, not raw Android event delivery. Android
+can automatically duck or mute playback without delivering a focus callback, so an empty callback
+interval does not rule out system-side audio policy. The trace cannot identify another app's focus
+ownership or prove an audio underrun; ADB/system audio evidence is still useful when available.
+`musicActive` remains Android's global music-stream probe, not the identity of the playing app or
+the audio-focus holder. Later media publications or keys do not erase the latest focus snapshot.
 Position-only session publications do not consume history. Restarting the process starts a new trace.
 The export includes only fixed app/OS/device-model facts and typed input/session facts: no server URL,
 credentials, song metadata, intent extras, typed characters, serial number, fingerprint or filesystem path.
 The capture layer does not consume/remap keys or change transport commands, and requests no additional
 permissions. Current test builds also include the shared pause and track-transition corrections described above.
+
+`AndroidMediaInputDiagnosticsInstrumentedTest` includes an opt-in `focusDiagnosticFixture=true`
+case for an idle/paused test installation. It plays a temporary muted WAV through the real Android
+focus/BASS adapter, checks transient loss/gain and continued progress across Activity background and
+restore without another focus request, then stops only its own stream. It does not release the
+process-wide BASS device or change accounts/queues. The existing document-picker test verifies the
+schema-2 trace is frozen at Save and written after Activity recreation. These checks verify native
+wiring and export, not audible quality or OEM automatic-ducking behavior.
 
 Missing events mean no matching callback was recorded in the retained interval; they do not identify
 which OEM component received a button. The debug package differs from the release, so a successful

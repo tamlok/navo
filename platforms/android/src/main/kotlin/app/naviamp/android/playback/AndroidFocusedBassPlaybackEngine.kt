@@ -10,42 +10,62 @@ import android.util.Log
 import app.naviamp.domain.bass.BassAudioBackend
 import app.naviamp.domain.playback.FocusedBassPlaybackEngine
 import app.naviamp.domain.playback.PlaybackFocusChange
+import app.naviamp.domain.playback.PlaybackFocusDiagnosticSink
 import app.naviamp.domain.playback.PlaybackFocusEffect
 import app.naviamp.domain.playback.PlaybackWakeLockEffect
 
 /** Android AudioManager/PowerManager bindings; all focus and renewal policy is shared. */
-class AndroidFocusedBassPlaybackEngine(context: Context, bass: BassAudioBackend) : FocusedBassPlaybackEngine(
+class AndroidFocusedBassPlaybackEngine(
+    context: Context,
+    bass: BassAudioBackend,
+    diagnostics: PlaybackFocusDiagnosticSink? = null,
+) : FocusedBassPlaybackEngine(
     bass = bass,
     runtime = AndroidBassPlaybackEngineRuntime(),
     focus = AndroidPlaybackFocusEffect(context.applicationContext),
     wakeLock = AndroidPlaybackWakeLockEffect(context.applicationContext),
+    onFocusFailure = { failure -> Log.e("NaviampBass", "Audio focus callback failed", failure) },
+    diagnostics = diagnostics,
 )
 
 private class AndroidPlaybackFocusEffect(context: Context) : PlaybackFocusEffect {
     private val manager = context.getSystemService(AudioManager::class.java)
-    private var callback: ((PlaybackFocusChange) -> Unit)? = null
-    private val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-        .setOnAudioFocusChangeListener { change ->
-            val translated = when (change) {
-                AudioManager.AUDIOFOCUS_GAIN -> PlaybackFocusChange.Gain
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> PlaybackFocusChange.TransientLoss
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> PlaybackFocusChange.Duck
-                AudioManager.AUDIOFOCUS_LOSS -> PlaybackFocusChange.Loss
-                else -> null
-            }
-            translated?.let { callback?.invoke(it) }
-        }
-        .setAcceptsDelayedFocusGain(false)
-        .setWillPauseWhenDucked(false)
-        .build()
+    private var activeRequest: AudioFocusRequest? = null
 
     override fun request(onChange: (PlaybackFocusChange) -> Unit): Boolean {
-        callback = onChange
-        return manager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        abandon()
+        // A queued callback must retain the shared generation that registered this native request.
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            .setOnAudioFocusChangeListener { change ->
+                val translated = when (change) {
+                    AudioManager.AUDIOFOCUS_GAIN -> PlaybackFocusChange.Gain
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> PlaybackFocusChange.TransientLoss
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> PlaybackFocusChange.Duck
+                    AudioManager.AUDIOFOCUS_LOSS -> PlaybackFocusChange.Loss
+                    else -> null
+                }
+                translated?.let(onChange)
+            }
+            .setAcceptsDelayedFocusGain(false)
+            .setWillPauseWhenDucked(false)
+            .build()
+        activeRequest = request
+        var granted = false
+        try {
+            granted = manager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            return granted
+        } finally {
+            if (!granted) abandon()
+        }
     }
-    override fun abandon() { manager.abandonAudioFocusRequest(request) }
+
+    override fun abandon() {
+        val request = activeRequest ?: return
+        activeRequest = null
+        manager.abandonAudioFocusRequest(request)
+    }
 }
 
 private class AndroidPlaybackWakeLockEffect(context: Context) : PlaybackWakeLockEffect {

@@ -8,10 +8,12 @@ Release changes are grouped into user-facing Features, Bug Fixes, and deployment
 
 - Keep the audio-focus request across explicit Pause while releasing the playback wake lock. Stop, completion, errors and permanent focus loss still yield focus; an explicit pause does not automatically resume.
 - Keep manual Next/Previous and queue jumps in a Loading transition instead of stopping the playback session and giving up audio focus while the next stream is resolved. Explicit Stop and stream failures remain terminal.
+- Serialize audio-focus decisions with playback commands so overlapping callbacks cannot undo an explicit pause or stop, or apply an old focus request to replacement playback.
 
 ### Diagnostics
 
 - Added an opt-in Android test build that exports privacy-limited media-button and playback-session traces for investigating car head-unit controls without ADB. This is diagnostic tooling, not a steering-wheel compatibility fix.
+- Extend the opt-in Android diagnostic trace with audio-focus requests, callback handling, playback decisions and Activity foreground/background events. Exports include recording timestamps and thread IDs; this does not establish a fix for car-pad audio glitches.
 
 ## v2.1.0
 

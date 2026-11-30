@@ -171,12 +171,12 @@ open class CoreBassPlaybackEngine(
         bass.setVerifyNet(verify).getOrThrow()
         bass
     }
-    protected val previewActive: Boolean get() = preview.active
 
     override open fun playPreview(scope: CoroutineScope, request: PlaybackRequest, verifyNetworkCertificates: Boolean,
         volumePercent: Int, onStateChanged: (PlaybackState) -> Unit) {
         previewVolumePercent = volumePercent.coerceIn(0, 100)
-        preview.play(scope, request, verifyNetworkCertificates, volumePercent, onStateChanged)
+        preview.play(scope, request, verifyNetworkCertificates,
+            playbackUserVolumeFactor(previewVolumePercent, transientOutputVolumeFactor), onStateChanged)
     }
     override open fun pausePreview() = preview.pause()
     override open fun resumePreview() = preview.resume()
@@ -194,8 +194,16 @@ open class CoreBassPlaybackEngine(
         onStateChanged: (PlaybackState) -> Unit,
         onProgressChanged: (PlaybackProgress) -> Unit,
         onMetadataChanged: (PlaybackStreamMetadata) -> Unit,
+    ) = playCurrent(scope, request, onStateChanged, onProgressChanged, onMetadataChanged)
+
+    private fun playCurrent(
+        scope: CoroutineScope,
+        request: PlaybackRequest,
+        onStateChanged: (PlaybackState) -> Unit,
+        onProgressChanged: (PlaybackProgress) -> Unit,
+        onMetadataChanged: (PlaybackStreamMetadata) -> Unit,
     ) {
-        stopPreview()
+        preview.stop()
         lastRequestDiagnosticUrl = request.url.sanitizedPlaybackDiagnosticUrl()
         currentScope = scope
         execution.attach(request, onStateChanged, onProgressChanged, onMetadataChanged)
@@ -386,7 +394,7 @@ open class CoreBassPlaybackEngine(
     }
 
     override open fun resume() {
-        stopPreview()
+        preview.stop()
         val handle = stream
         val bass = backend ?: return
         if (handle != 0) {
@@ -437,8 +445,10 @@ open class CoreBassPlaybackEngine(
         execution.publishProgress(PlaybackProgress.Unknown)
     }
 
-    override open fun stop() {
-        stopPreview()
+    override open fun stop() = stopCurrent()
+
+    private fun stopCurrent() {
+        preview.stop()
         retireMainPlayback()
         execution.publishProgress(PlaybackProgress.Unknown)
         execution.publishState(PlaybackState.Stopped)
@@ -454,7 +464,7 @@ open class CoreBassPlaybackEngine(
 
     override open fun release() {
         if (released) return
-        stop()
+        stopCurrent()
         backend?.free()
             ?.onFailure { lastError = it.message }
         initialized = false
@@ -995,7 +1005,7 @@ open class CoreBassPlaybackEngine(
         )
         stopActiveStream()
         resetBassAfterPlaybackFailure(bass)
-        play(
+        playCurrent(
             scope = scope,
             request = restartRequest,
             onStateChanged = stateCallback,

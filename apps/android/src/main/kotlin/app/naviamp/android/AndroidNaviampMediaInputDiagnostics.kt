@@ -6,8 +6,10 @@ import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.support.v4.media.session.MediaSessionCompat
 import android.view.KeyEvent
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -15,7 +17,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.IntentCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.media.session.MediaButtonReceiver
+import app.naviamp.domain.playback.PlaybackFocusDiagnosticSink
 import app.naviamp.presentation.NaviampExternalPlaybackSnapshot
 import app.naviamp.presentation.NaviampMediaInputCommand
 import app.naviamp.presentation.NaviampMediaInputDiagnosticExporter
@@ -40,7 +45,13 @@ internal object AndroidNaviampMediaInputDiagnostics {
             Build.VERSION.SDK_INT, Build.MANUFACTURER, Build.BRAND, Build.MODEL, Build.DEVICE, Build.PRODUCT,
             Build.SUPPORTED_ABIS.toList(),
         ),
+        nowMonotonicMillis = SystemClock::elapsedRealtime,
+        currentThreadId = { Thread.currentThread().id },
     ) else null
+    // Audio callbacks use only the shared log's cached facts, never the main-thread session probe.
+    val focusSink: PlaybackFocusDiagnosticSink? = log?.let {
+        PlaybackFocusDiagnosticSink { event -> capture { recordFocus(event) } }
+    }
     private var session: MediaSessionCompat? = null
     private var exports: NaviampMediaInputExportController? = null
 
@@ -49,6 +60,20 @@ internal object AndroidNaviampMediaInputDiagnostics {
         return exports ?: NaviampMediaInputExportController(
             requireNotNull(log), AndroidMediaInputDocumentExporter(appContext), { sample(appContext) },
         ).also { exports = it }
+    }
+
+    fun activityCreated(activity: ComponentActivity) {
+        if (log == null) return
+        record(activity, NaviampMediaInputSource.Activity, NaviampMediaInputCommand.Create)
+        activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
+            val command = when (event) {
+                Lifecycle.Event.ON_START -> NaviampMediaInputCommand.Foreground
+                Lifecycle.Event.ON_STOP -> NaviampMediaInputCommand.Background
+                Lifecycle.Event.ON_DESTROY -> NaviampMediaInputCommand.Destroy
+                else -> null
+            }
+            command?.let { record(activity, NaviampMediaInputSource.Activity, it) }
+        })
     }
 
     fun created(context: Context, value: MediaSessionCompat) {

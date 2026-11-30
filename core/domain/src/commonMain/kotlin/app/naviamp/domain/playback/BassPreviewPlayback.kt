@@ -21,14 +21,13 @@ internal class BassPreviewPlayback(
     private var stream: BassStreamHandle? = null
     private var observer: ((PlaybackState) -> Unit)? = null
     private var volume = 1f
-    val active: Boolean get() = observer != null
 
-    fun play(scope: CoroutineScope, request: PlaybackRequest, verify: Boolean, volumePercent: Int,
+    fun play(scope: CoroutineScope, request: PlaybackRequest, verify: Boolean, volumeFactor: Float,
         onStateChanged: (PlaybackState) -> Unit) {
         stop()
         val epoch = generation
         observer = onStateChanged
-        volume = volumePercent.coerceIn(0, 100) / 100f
+        volume = volumeFactor.coerceIn(0f, 1f)
         onStateChanged(PlaybackState.Loading)
         job = scope.launch {
             var created: BassStreamHandle? = null

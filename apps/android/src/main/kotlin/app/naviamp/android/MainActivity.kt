@@ -33,7 +33,6 @@ import com.google.android.gms.cast.framework.CastButtonFactory
 import app.naviamp.presentation.NaviampCoreApp
 import app.naviamp.presentation.NaviampCoreCommand
 import app.naviamp.presentation.systemBackCommand
-import app.naviamp.presentation.NaviampMediaInputCommand
 import app.naviamp.presentation.NaviampMediaInputDiagnosticsDialog
 import app.naviamp.presentation.NaviampMediaInputSource
 import app.naviamp.ui.NaviampStatsForNerdsDialog
@@ -50,7 +49,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        AndroidNaviampMediaInputDiagnostics.record(this, NaviampMediaInputSource.Activity, NaviampMediaInputCommand.Create)
+        AndroidNaviampMediaInputDiagnostics.activityCreated(this)
         // A recreated activity still carries its launch intent; its Connect link was already used.
         handleIntent(intent, acceptConnectLink = savedInstanceState == null)
         // Startup fallback only; shared Core supplies effective icon contrast after composition.

@@ -3,6 +3,27 @@ package app.naviamp.android
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.SystemClock
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import app.naviamp.android.playback.AndroidBassAudioBackend
+import app.naviamp.android.playback.AndroidBassJni
+import app.naviamp.android.playback.AndroidFocusedBassPlaybackEngine
+import app.naviamp.domain.playback.PlaybackFocusDiagnosticKind
+import app.naviamp.domain.playback.PlaybackRequest
+import app.naviamp.domain.playback.PlaybackState
+import app.naviamp.presentation.NaviampExternalPlaybackState
+import app.naviamp.testkit.naviampDiscoveryPreviewFixtureWave
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import android.view.KeyEvent
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.graphics.Bitmap
@@ -28,7 +49,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/** Uses non-transport keys only: never changes the existing AVD's queue, account, or playback intent. */
+/** Native capture/export checks; the opt-in focus fixture owns only a temporary, muted audio stream. */
 class AndroidMediaInputDiagnosticsInstrumentedTest {
     @Test
     fun nativeEntryPointsExportNonTransportKeysButNotTextOrIntentExtras() {
@@ -72,6 +93,122 @@ class AndroidMediaInputDiagnosticsInstrumentedTest {
             }
             assertFalse(events.any { it.key?.code == KeyEvent.KEYCODE_A })
             assertFalse(log.snapshot().json().contains("must-not-export-intent-extras"))
+        }
+    }
+
+    @Test
+    fun nativeFocusAndForegroundRestoreExportDecisionsWithoutRestartingPlayback() = runBlocking {
+        assumeTrue(BuildConfig.MEDIA_INPUT_DIAGNOSTICS)
+        assumeTrue(InstrumentationRegistry.getArguments().getString("focusDiagnosticFixture") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val log = assertNotNull(AndroidNaviampMediaInputDiagnostics.log)
+        val manager = context.getSystemService(AudioManager::class.java)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val runtime = AndroidNaviampApplicationRuntime.get(context)
+            check(runtime.externalPlayback.snapshot().state !in setOf(
+                NaviampExternalPlaybackState.Playing, NaviampExternalPlaybackState.Loading,
+            )) { "The isolated focus fixture requires idle or paused Core playback" }
+            val binding = AndroidBassJni.load().getOrThrow()
+            val registrations = binding.endSyncRegistrationCount
+            val engine = AndroidFocusedBassPlaybackEngine(context, AndroidBassAudioBackend(binding),
+                diagnostics = assertNotNull(AndroidNaviampMediaInputDiagnostics.focusSink))
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            val state = MutableStateFlow<PlaybackState>(PlaybackState.Idle)
+            val position = MutableStateFlow(0.0)
+            val wave = File.createTempFile("navo-focus-", ".wav", context.cacheDir)
+            var competitor: AudioFocusRequest? = null
+            val start = log.snapshot().recorded
+            fun events() = log.snapshot().events.filter { it.sequence > start }
+            fun focusKinds() = events().mapNotNull { it.focus?.kind }
+            suspend fun awaitState(expected: PlaybackState) {
+                withTimeout(10_000) { state.first { it == expected || it is PlaybackState.Error } }
+                assertEquals(expected, state.value)
+            }
+            try {
+                wave.writeBytes(naviampDiscoveryPreviewFixtureWave(30))
+                withContext(Dispatchers.Main) {
+                    engine.setVolume(0)
+                    engine.play(scope, PlaybackRequest(wave.toURI().toString()), { state.value = it },
+                        { progress -> progress.positionSeconds?.let { position.value = it } })
+                }
+                awaitState(PlaybackState.Playing)
+                withTimeout(10_000) { position.first { it > 0.1 } }
+                assertTrue(PlaybackFocusDiagnosticKind.Request in focusKinds())
+                assertTrue(PlaybackFocusDiagnosticKind.Granted in focusKinds())
+
+                competitor = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                    .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                    .setOnAudioFocusChangeListener { }.build()
+                withContext(Dispatchers.Main) {
+                    assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, manager.requestAudioFocus(competitor!!))
+                }
+                awaitState(PlaybackState.Paused)
+                assertTrue(PlaybackFocusDiagnosticKind.TransientLoss in focusKinds())
+                assertTrue(PlaybackFocusDiagnosticKind.Pause in focusKinds())
+                withContext(Dispatchers.Main) { manager.abandonAudioFocusRequest(competitor!!) }
+                competitor = null
+                awaitState(PlaybackState.Playing)
+                assertTrue(PlaybackFocusDiagnosticKind.Gain in focusKinds())
+                assertTrue(PlaybackFocusDiagnosticKind.Resume in focusKinds())
+
+                val requestsBeforeRestore = focusKinds().count { it == PlaybackFocusDiagnosticKind.Request }
+                scenario.moveToState(Lifecycle.State.CREATED)
+                val backgroundPosition = position.value
+                withTimeout(10_000) { position.first { it > backgroundPosition + 0.1 } }
+                assertEquals(PlaybackState.Playing, state.value)
+                scenario.moveToState(Lifecycle.State.RESUMED)
+                val restoredPosition = position.value
+                withTimeout(10_000) { position.first { it > restoredPosition + 0.1 } }
+                assertEquals(PlaybackState.Playing, state.value)
+                assertEquals(requestsBeforeRestore, focusKinds().count { it == PlaybackFocusDiagnosticKind.Request })
+                val background = events().last { it.command == NaviampMediaInputCommand.Background }
+                val foreground = events().last { it.command == NaviampMediaInputCommand.Foreground }
+                assertTrue(foreground.sequence > background.sequence)
+                assertTrue(assertNotNull(foreground.elapsedRealtimeMillis) >= assertNotNull(background.elapsedRealtimeMillis))
+                val focusEvents = events().filter { it.focus != null }
+                assertTrue(focusEvents.all { it.elapsedRealtimeMillis != null && it.threadId != null })
+                assertEquals(true, log.snapshot().currentFocus?.playing)
+                val json = JSONObject(log.snapshot().json())
+                assertEquals(2, json.getInt("schema"))
+                assertTrue(json.getJSONObject("currentFocus").getBoolean("playing"))
+                assertFalse(json.toString().contains(wave.name))
+                File(context.externalCacheDir, "audio-focus-export.json").writeText(json.toString())
+                withContext(Dispatchers.Main) { runtime.core.dispatch(NaviampCoreCommand.Settings.OpenStats) }
+                val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+                fun hasFocusState(node: AccessibilityNodeInfo?): Boolean {
+                    if (node == null) return false
+                    val text = node.text?.toString().orEmpty()
+                    if (node.isVisibleToUser && text.contains("\"currentFocus\"") && text.contains("\"playing\":true")) return true
+                    return (0 until node.childCount).any { hasFocusState(node.getChild(it)) }
+                }
+                withTimeout(10_000) {
+                    while (!hasFocusState(automation.rootInActiveWindow)) delay(50)
+                }
+                automation.waitForIdle(100, 3_000)
+                val screenshot = assertNotNull(automation.takeScreenshot())
+                try {
+                    File(context.externalCacheDir, "audio-focus-stats.png").outputStream().use {
+                        assertTrue(screenshot.compress(Bitmap.CompressFormat.PNG, 100, it))
+                    }
+                } finally { screenshot.recycle() }
+            } finally {
+                try {
+                    withContext(Dispatchers.Main) {
+                        competitor?.let(manager::abandonAudioFocusRequest)
+                        engine.stop()
+                    }
+                    awaitState(PlaybackState.Stopped)
+                    withTimeout(10_000) {
+                        while (binding.endSyncRegistrationCount != registrations) delay(10)
+                    }
+                    assertTrue(PlaybackFocusDiagnosticKind.Abandon in focusKinds())
+                } finally {
+                    scope.cancel()
+                    wave.delete()
+                    // The process runtime owns BASS. Never release/free its device from this fixture.
+                }
+            }
         }
     }
 
@@ -150,7 +287,7 @@ class AndroidMediaInputDiagnosticsInstrumentedTest {
                     FileInputStream(descriptor.fileDescriptor).bufferedReader().use { it.readText() }
                 }
                 val report = JSONObject(text)
-                assertEquals(1, report.getInt("schema"))
+                assertEquals(2, report.getInt("schema"))
                 assertEquals(context.packageName, report.getJSONObject("environment").getString("applicationId"))
                 assertEquals(before, report.getLong("recorded"), "Activity recreation must not change the click-time export")
                 File(context.externalCacheDir, "media-input-export.json").writeText(text)
