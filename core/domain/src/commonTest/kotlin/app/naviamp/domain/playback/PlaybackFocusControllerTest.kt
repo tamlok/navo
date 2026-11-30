@@ -21,7 +21,7 @@ class PlaybackFocusControllerTest {
             val f = Fixture()
             f.start()
             f.change(PlaybackFocusChange.TransientLoss)
-            if (terminal == null) f.controller.userPausedOrStopped() else f.controller.onPlaybackState(terminal)
+            if (terminal == null) f.controller.userPaused() else f.controller.onPlaybackState(terminal)
             f.change(PlaybackFocusChange.Gain)
             assertEquals(0, f.resumes)
             assertFalse(f.wake.isHeld)
@@ -65,7 +65,7 @@ class PlaybackFocusControllerTest {
         f.controller.onProgress()
         assertEquals(2, f.wake.acquisitions)
         assertEquals(900_000L, f.wake.timeout)
-        f.controller.userPausedOrStopped()
+        f.controller.userPaused()
         f.wake.now = 900_000
         f.controller.onProgress()
         assertEquals(2, f.wake.acquisitions)
@@ -100,16 +100,18 @@ class PlaybackFocusControllerTest {
     }
 
     @Test fun lateProgressCannotReacquireAfterExplicitPauseOrStop() {
-        val f = Fixture()
-        f.start()
-        // The user action precedes the asynchronous engine state publication.
-        f.controller.userPausedOrStopped()
-        f.controller.onProgress()
-        assertFalse(f.wake.isHeld)
-        assertEquals(1, f.wake.acquisitions)
-        f.change(PlaybackFocusChange.TransientLoss)
-        f.change(PlaybackFocusChange.Gain)
-        assertEquals(0, f.resumes)
+        for (stop in listOf(false, true)) {
+            val f = Fixture()
+            f.start()
+            // The user action precedes the asynchronous engine state publication.
+            if (stop) f.controller.userStopped() else f.controller.userPaused()
+            f.controller.onProgress()
+            assertFalse(f.wake.isHeld)
+            assertEquals(1, f.wake.acquisitions)
+            f.change(PlaybackFocusChange.TransientLoss)
+            f.change(PlaybackFocusChange.Gain)
+            assertEquals(0, f.resumes)
+        }
     }
 
     @Test fun nonPlayingProgressDoesNotAcquireOrRenewLease() {
@@ -124,6 +126,78 @@ class PlaybackFocusControllerTest {
             f.wake.isHeld = false
             f.controller.onProgress()
             assertFalse(f.wake.isHeld, "$state must not reacquire")
+        }
+    }
+
+    @Test fun explicitPauseAndResumeKeepFocusAndDuckingUntilGain() {
+        for (duckBeforePause in listOf(false, true)) {
+            val f = Fixture()
+            f.start()
+            if (duckBeforePause) f.change(PlaybackFocusChange.Duck)
+            f.controller.userPaused()
+            f.controller.onPlaybackState(PlaybackState.Paused)
+            assertEquals(0, f.focus.abandoned)
+            assertFalse(f.wake.isHeld)
+            if (!duckBeforePause) f.change(PlaybackFocusChange.Duck)
+            assertTrue(f.controller.requestPlayback())
+            f.controller.onPlaybackState(PlaybackState.Playing)
+            assertEquals(1, f.focus.requests, "Retained focus must not be requested again on resume")
+            assertEquals(listOf(0.25f), f.factors, "Resume must not override an ongoing navigation duck")
+            assertTrue(f.wake.isHeld)
+            f.change(PlaybackFocusChange.Gain)
+            assertEquals(listOf(0.25f, 1f), f.factors)
+            assertEquals(0, f.resumes, "An explicit resume must not also trigger an automatic one")
+        }
+    }
+
+    @Test fun explicitStopAndTerminalStatesReleasePreviouslyPausedFocus() {
+        for (terminal in listOf(null, PlaybackState.Stopped, PlaybackState.Finished, PlaybackState.Error("offline"))) {
+            val f = Fixture()
+            f.start()
+            f.controller.userPaused()
+            assertEquals(0, f.focus.abandoned)
+            if (terminal == null) f.controller.userStopped() else f.controller.onPlaybackState(terminal)
+            assertEquals(1, f.focus.abandoned)
+            assertFalse(f.wake.isHeld)
+            f.change(PlaybackFocusChange.Gain)
+            assertEquals(0, f.resumes)
+        }
+    }
+
+    @Test fun explicitResumeAfterTransientLossRequiresANewGrant() {
+        val f = Fixture()
+        f.start()
+        f.change(PlaybackFocusChange.TransientLoss)
+        f.controller.userPaused()
+        f.focus.granted = false
+        assertFalse(f.controller.requestPlayback())
+        assertEquals(2, f.focus.requests)
+        assertFalse(f.wake.isHeld)
+        f.focus.granted = true
+        assertTrue(f.controller.requestPlayback())
+        assertEquals(3, f.focus.requests)
+        f.controller.onPlaybackState(PlaybackState.Playing)
+        f.change(PlaybackFocusChange.Gain)
+        assertEquals(0, f.resumes)
+        assertTrue(f.wake.isHeld)
+    }
+
+    @Test fun releasedFocusIgnoresLateCallbacksAndRequiresANewRequest() {
+        for (permanentLoss in listOf(false, true)) {
+            val f = Fixture()
+            f.start()
+            f.controller.userPaused()
+            if (permanentLoss) f.change(PlaybackFocusChange.Loss) else f.controller.userStopped()
+            assertTrue(f.focus.abandoned > 0)
+            f.change(PlaybackFocusChange.TransientLoss)
+            f.change(PlaybackFocusChange.Duck)
+            f.change(PlaybackFocusChange.Gain)
+            f.controller.onProgress()
+            assertEquals(0, f.resumes)
+            assertFalse(f.wake.isHeld)
+            assertTrue(f.factors.isEmpty())
+            assertTrue(f.controller.requestPlayback())
+            assertEquals(2, f.focus.requests, "Late callbacks must not resurrect abandoned focus")
         }
     }
 
@@ -143,8 +217,9 @@ class PlaybackFocusControllerTest {
     private class Focus : PlaybackFocusEffect {
         var granted = true
         var abandoned = 0
+        var requests = 0
         lateinit var listener: (PlaybackFocusChange) -> Unit
-        override fun request(onChange: (PlaybackFocusChange) -> Unit): Boolean { listener = onChange; return granted }
+        override fun request(onChange: (PlaybackFocusChange) -> Unit): Boolean { requests++; listener = onChange; return granted }
         override fun abandon() { abandoned++ }
     }
     private class Wake : PlaybackWakeLockEffect {

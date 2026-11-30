@@ -133,6 +133,64 @@ class CoreBassPreviewPlaybackTest {
         assertEquals(0, bass.deviceFrees)
         engine.release()
     }
+
+    @Test fun focusedEnginePausesRetainFocusButPreviewStopMainStopAndReleaseYieldIt() = runTest {
+        val bass = PreviewBackend()
+        val focus = PreviewFocus()
+        val wake = PreviewWakeLock()
+        val engine = FocusedBassPlaybackEngine(bass, PreviewRuntime, focus, wake)
+        val main = mutableListOf<PlaybackState>()
+        val preview = mutableListOf<PlaybackState>()
+        engine.play(backgroundScope, PlaybackRequest("file://owned"), main::add, {})
+        runCurrent()
+        assertEquals(PlaybackState.Playing, main.last())
+        assertTrue(wake.isHeld)
+        engine.pause()
+        assertEquals(PlaybackState.Paused, main.last())
+        assertEquals(BassActiveState.Paused, bass.states[1])
+        assertFalse(wake.isHeld)
+        assertEquals(0, focus.abandoned)
+        engine.stopPreview()
+        assertEquals(0, focus.abandoned, "An absent preview must not release the paused main player's focus")
+        engine.resume()
+        assertEquals(PlaybackState.Playing, main.last())
+        assertEquals(BassActiveState.Playing, bass.states[1])
+        assertEquals(1, focus.requests)
+        engine.pause()
+
+        engine.playPreview(backgroundScope, PlaybackRequest("https://sample.test/1.mp3"), true, 80, preview::add)
+        runCurrent()
+        engine.pausePreview()
+        assertEquals(PlaybackState.Paused, preview.last())
+        assertEquals(BassActiveState.Paused, bass.states[2])
+        assertFalse(wake.isHeld)
+        assertEquals(0, focus.abandoned)
+        engine.resumePreview()
+        assertEquals(PlaybackState.Playing, preview.last())
+        assertTrue(wake.isHeld)
+        assertEquals(1, focus.requests)
+        engine.stopPreview()
+        assertEquals(PlaybackState.Stopped, preview.last())
+        assertEquals(BassActiveState.Paused, bass.states[1])
+        assertTrue(focus.abandoned > 0)
+        assertFalse(wake.isHeld)
+
+        engine.resume()
+        assertEquals(2, focus.requests)
+        assertEquals(PlaybackState.Playing, main.last())
+        val beforeStop = focus.abandoned
+        engine.stop()
+        assertEquals(PlaybackState.Stopped, main.last())
+        assertTrue(focus.abandoned > beforeStop)
+        assertFalse(wake.isHeld)
+        engine.play(backgroundScope, PlaybackRequest("file://owned"), main::add, {})
+        runCurrent()
+        assertEquals(PlaybackState.Playing, main.last())
+        val beforeRelease = focus.abandoned
+        engine.release()
+        assertTrue(focus.abandoned > beforeRelease)
+        assertFalse(wake.isHeld)
+    }
 }
 
 private object PreviewRuntime : BassPlaybackEngineRuntime {
@@ -182,8 +240,10 @@ private class PreviewBackend(private val fileFailure: Throwable? = null) : BassA
 
 private class PreviewFocus : PlaybackFocusEffect {
     var callback: ((PlaybackFocusChange) -> Unit)? = null
-    override fun request(onChange: (PlaybackFocusChange) -> Unit): Boolean { callback = onChange; return true }
-    override fun abandon() {}
+    var requests = 0
+    var abandoned = 0
+    override fun request(onChange: (PlaybackFocusChange) -> Unit): Boolean { requests++; callback = onChange; return true }
+    override fun abandon() { abandoned++ }
 }
 private class PreviewWakeLock : PlaybackWakeLockEffect {
     override var isHeld = false

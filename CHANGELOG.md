@@ -4,6 +4,10 @@ Release changes are grouped into user-facing Features, Bug Fixes, and deployment
 
 ## Unreleased
 
+### Bug fixes
+
+- Keep the audio-focus request across explicit Pause while releasing the playback wake lock. Stop, completion, errors and permanent focus loss still yield focus; an explicit pause does not automatically resume.
+
 ### Diagnostics
 
 - Added an opt-in Android test build that exports privacy-limited media-button and playback-session traces for investigating car head-unit controls without ADB. This is diagnostic tooling, not a steering-wheel compatibility fix.

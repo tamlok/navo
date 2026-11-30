@@ -23,18 +23,35 @@ class PlaybackFocusController(
     private val resume: () -> Unit,
     private val outputVolumeFactor: (Float) -> Unit,
 ) {
+    private enum class FocusOwnership { Released, Held, Interrupted }
+    private var focusOwnership = FocusOwnership.Released
     private var playing = false
     private val interruption = PlaybackInterruptionPolicy()
     private var ducked = false
     private var acquiredAtMillis = 0L
 
     fun requestPlayback(): Boolean {
-        if (!focus.request(::onFocusChanged)) return false
-        clearTransientState()
+        if (focusOwnership != FocusOwnership.Held) {
+            if (!focus.request(::onFocusChanged)) return false
+            focusOwnership = FocusOwnership.Held
+            clearTransientState()
+        } else {
+            // A paused or ducked player still owns its request; do not interrupt navigation
+            // by requesting focus again, or restore its volume before the native Gain event.
+            interruption.cancel()
+        }
         return true
     }
 
-    fun userPausedOrStopped() {
+    /** Keep the focus request, but never automatically resume an explicitly paused player. */
+    fun userPaused() {
+        playing = false
+        interruption.cancel()
+        wakeLock.release()
+    }
+
+    fun userStopped() {
+        focusOwnership = FocusOwnership.Released
         playing = false
         clearTransientState()
         focus.abandon()
@@ -46,7 +63,7 @@ class PlaybackFocusController(
         when (state) {
             PlaybackState.Playing -> if (!wakeLock.isHeld) acquireWakeLock()
             PlaybackState.Paused -> wakeLock.release()
-            PlaybackState.Stopped, PlaybackState.Finished, is PlaybackState.Error -> userPausedOrStopped()
+            PlaybackState.Stopped, PlaybackState.Finished, is PlaybackState.Error -> userStopped()
             PlaybackState.Idle, PlaybackState.Loading -> Unit
         }
     }
@@ -64,20 +81,26 @@ class PlaybackFocusController(
     }
 
     private fun onFocusChanged(change: PlaybackFocusChange) {
+        // A callback queued before abandon must not resurrect ownership of a released request.
+        if (focusOwnership == FocusOwnership.Released) return
         when (change) {
             PlaybackFocusChange.Gain -> {
+                focusOwnership = FocusOwnership.Held
                 val shouldResume = interruption.ended(shouldResume = true)
                 clearTransientState()
                 if (shouldResume) resume()
             }
             PlaybackFocusChange.TransientLoss -> {
+                focusOwnership = FocusOwnership.Interrupted
                 if (interruption.began(playing)) pause()
             }
-            PlaybackFocusChange.Duck -> if (playing) {
+            PlaybackFocusChange.Duck -> {
                 ducked = true
                 outputVolumeFactor(0.25f)
             }
             PlaybackFocusChange.Loss -> {
+                focusOwnership = FocusOwnership.Released
+                playing = false
                 clearTransientState()
                 pause()
                 focus.abandon()

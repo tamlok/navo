@@ -68,6 +68,13 @@ playback resumption after the app has been stopped.
 `AndroidExternalPlaybackPublicationInstrumentedTest` covers launching via `APP_MUSIC`;
 the opt-in `AndroidTvPlaybackAcceptanceInstrumentedTest` covers background media-button delivery.
 
+Explicit pause keeps the existing audio-focus request while releasing the playback wake lock.
+Resuming a retained request preserves any active navigation duck until focus is regained. Stop,
+active preview stop, engine release, completion, errors, and permanent focus loss still yield focus;
+explicit pause and permanent loss do not permit automatic resumption. Track completion still releases
+focus before advancing, as before. This corrects the former Pause-as-Stop focus lifecycle, but requires
+vehicle testing before it can be called a BYD steering-wheel fix.
+
 ### APK-only media-input diagnostics
 
 For head units without ADB access, build an opt-in diagnostic APK:
@@ -91,16 +98,20 @@ Cancelling the picker is not a successful save; a failed write shows Error and c
 The in-memory trace retains the latest 128 events, with sequence numbers, timestamps, eviction and
 capture-failure counts. It records non-text key codes/actions, native session state and action masks,
 Core playback capabilities, callback routes, and a current session/music-active probe at export.
+`musicActive` is Android's global music-stream probe, not the identity of the playing app or the
+audio-focus holder. These traces do not contain audio-focus ownership events.
 Position-only session publications do not consume history. Restarting the process starts a new trace.
 The export includes only fixed app/OS/device-model facts and typed input/session facts: no server URL,
 credentials, song metadata, intent extras, typed characters, serial number, fingerprint or filesystem path.
-It changes neither event consumption nor playback commands and requests no additional permissions.
+The capture layer does not consume/remap keys or change transport commands, and requests no additional
+permissions. Current test builds also include the shared pause-focus lifecycle correction described above.
 
 Missing events mean no matching callback was recorded in the retained interval; they do not identify
 which OEM component received a button. The debug package differs from the release, so a successful
-test does not prove release-package routing. Neither an emulator run nor this diagnostic build fixes
-or establishes physical BYD/DiLink compatibility. `AndroidMediaInputDiagnosticsInstrumentedTest`
-checks native capture with non-transport keys without changing an existing profile's playback intent.
+test does not prove release-package routing. Neither an emulator run nor an exported trace establishes
+physical BYD/DiLink compatibility; test both pause and resume on the actual head unit.
+`AndroidMediaInputDiagnosticsInstrumentedTest` checks native capture with non-transport keys without
+changing an existing profile's playback intent.
 
 ## Build and distribute
 

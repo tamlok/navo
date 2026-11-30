@@ -39,7 +39,7 @@ open class FocusedBassPlaybackEngine(
     }
 
     override fun pause() {
-        focusController.userPausedOrStopped()
+        focusController.userPaused()
         super.pause()
     }
 
@@ -62,7 +62,7 @@ open class FocusedBassPlaybackEngine(
     }
 
     override fun pausePreview() {
-        if (previewActive) focusController.userPausedOrStopped()
+        if (previewActive) focusController.userPaused()
         super.pausePreview()
     }
 
@@ -71,17 +71,17 @@ open class FocusedBassPlaybackEngine(
     }
 
     override fun stopPreview() {
-        if (previewActive) focusController.userPausedOrStopped()
+        if (previewActive) focusController.userStopped()
         super.stopPreview()
     }
 
     override fun stop() {
-        focusController.userPausedOrStopped()
+        focusController.userStopped()
         super.stop()
     }
 
     override fun release() {
-        focusController.userPausedOrStopped()
+        focusController.userStopped()
         super.release()
     }
 }
